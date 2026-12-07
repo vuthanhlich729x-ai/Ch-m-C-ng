@@ -1,0 +1,2386 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chấm Công & Tính Lương Quán 2026</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#fffbeb',
+              100: '#fef3c7',
+              500: '#f59e0b',
+              600: '#d97706',
+              700: '#b45309',
+              800: '#92400e',
+              900: '#78350f',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #1e293b;
+    }
+    /* Custom scrollbar for wide attendance matrix */
+    .table-container::-webkit-scrollbar {
+      height: 10px;
+      width: 10px;
+    }
+    .table-container::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 6px;
+    }
+    .table-container::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 6px;
+    }
+    .table-container::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    /* Sticky table columns */
+    .sticky-col-1 { position: sticky; left: 0; z-index: 20; }
+    .sticky-col-2 { position: sticky; left: 42px; z-index: 20; }
+    .sticky-col-3 { position: sticky; left: 172px; z-index: 20; }
+    .sticky-right-2 { position: sticky; right: 78px; z-index: 20; }
+    .sticky-right-1 { position: sticky; right: 0; z-index: 20; }
+
+    @media (max-width: 640px) {
+      .sticky-col-3 { position: static; }
+      .sticky-col-2 { left: 36px; }
+    }
+
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #print-area, #print-area * {
+        visibility: visible;
+      }
+      #print-area {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: white !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Header -->
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-40 no-print">
+    <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500 flex items-center justify-center text-slate-950 font-extrabold text-lg shadow-inner">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight flex items-center gap-2">
+            Chấm Công & Tính Lương Quán
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">2026</span>
+          </h1>
+          <p class="text-xs text-slate-400">Quản lý ngày công, ca giờ thực tế & ứng đồ nhân viên</p>
+        </div>
+      </div>
+
+      <!-- Month Selector & Actions -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center bg-slate-800 rounded-xl p-1 border border-slate-700">
+          <label for="month-select" class="text-xs text-slate-400 px-2 hidden sm:inline">Kỳ công:</label>
+          <select id="month-select" onchange="handleMonthChange(this.value)" class="bg-slate-800 text-white text-sm font-semibold px-2.5 py-1.5 rounded-lg focus:outline-none cursor-pointer">
+            <!-- Populated dynamically -->
+          </select>
+          <button onclick="openNewMonthModal()" title="Tạo tháng mới" class="ml-1 px-2.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs rounded-lg transition flex items-center gap-1">
+            <span>+ Tháng mới</span>
+          </button>
+        </div>
+
+        <button onclick="exportCSV()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-medium rounded-xl transition flex items-center gap-1.5 shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+          </svg>
+          <span>Xuất Excel (.csv)</span>
+        </button>
+
+        <button onclick="printCurrentView()" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-white text-xs sm:text-sm font-medium rounded-xl transition flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Zm-3 0h.008v.008H15V10.5Z" />
+          </svg>
+        <button onclick="openResetConfirmModal()" title="Khôi phục dữ liệu gốc tháng này" class="px-3 py-2 bg-rose-950/70 hover:bg-rose-900 text-rose-200 border border-rose-800/60 text-xs font-medium rounded-xl transition">
+          Khôi phục tháng này
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hidden CSV File Input -->
+  <input type="file" id="csv-file-input" accept=".csv,text/csv" onchange="handleImportCSV(event)" class="hidden" />
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-4 py-5 space-y-5">
+
+    <!-- KPI Summary Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 no-print">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Tổng nhân sự</p>
+          <p id="kpi-staff" class="text-2xl sm:text-3xl font-extrabold text-slate-800 mt-1">10</p>
+          <p id="kpi-staff-sub" class="text-xs text-slate-500 mt-1">6 tính ngày • 4 tính giờ</p>
+        </div>
+        <div class="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
+          </svg>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Tổng ngày công</p>
+          <p id="kpi-days" class="text-2xl sm:text-3xl font-extrabold text-amber-600 mt-1">125.0</p>
+          <p id="kpi-days-sub" class="text-xs text-slate-500 mt-1">125 công x • 0 công x/2</p>
+        </div>
+        <div class="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+          </svg>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Tổng giờ ca lẻ</p>
+          <p id="kpi-hours" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-1">263.0h</p>
+          <p id="kpi-hours-sub" class="text-xs text-slate-500 mt-1">Đang tải...</p>
+        </div>
+        <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+          </svg>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Ứng đồ & Tạm Ứng</p>
+          <p id="kpi-advances" class="text-2xl sm:text-3xl font-extrabold text-rose-600 mt-1">0đ</p>
+          <p id="kpi-advances-sub" class="text-xs text-slate-500 mt-1">Đã thanh toán trước: 0đ</p>
+        </div>
+        <div class="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z" />
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-wrap gap-1.5 no-print">
+      <button onclick="switchTab('matrix')" id="tab-btn-matrix" class="tab-btn flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-sm font-semibold transition flex items-center justify-center gap-2 bg-slate-900 text-white shadow-sm">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 0 1-1.125-1.125M3.375 19.5h7.5c.621 0 1.125-.504 1.125-1.125m-9.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-7.5A1.125 1.125 0 0 1 12 18.375m9.75-12.75c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125m19.5 0v1.5c0 .621-.504 1.125-1.125 1.125M2.25 5.625v1.5c0 .621.504 1.125 1.125 1.125m0 0h17.25m-17.25 0h7.5c.621 0 1.125.504 1.125 1.125M3.375 8.25c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125m17.25-3.75h-7.5c-.621 0-1.125.504-1.125 1.125m8.625-1.125c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h7.5m-7.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125M12 10.875v-1.5m0 1.5c0 .621-.504 1.125-1.125 1.125M12 10.875c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125M13.125 12h7.5m-7.5 0c-.621 0-1.125.504-1.125 1.125M20.625 12c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h7.5M12 14.625v-1.5m0 1.5c0 .621-.504 1.125-1.125 1.125M12 14.625c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125m0 1.5v-1.5m0 0c0-.621.504-1.125 1.125-1.125m0 0h7.5" />
+        </svg>
+        <span>1. Bảng Chấm Công Tháng</span>
+      </button>
+
+      <button onclick="switchTab('shifts')" id="tab-btn-shifts" class="tab-btn flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-sm font-semibold transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-100">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+        </svg>
+        <span>2. Chi Tiết Giờ Làm & Ca</span>
+      </button>
+
+      <button onclick="switchTab('advances')" id="tab-btn-advances" class="tab-btn flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-sm font-semibold transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-100">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 14.25l6-6m4.5-3.493V21.75l-3.75-1.5-3.75 1.5-3.75-1.5-3.75 1.5V4.757c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0c1.1.128 1.907 1.077 1.907 2.185ZM9.75 9h.008v.008H9.75V9Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm4.125 4.5h.008v.008h-.008V13.5Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
+        </svg>
+        <span>3. Ứng Đồ & Tạm Ứng</span>
+      </button>
+
+      <button onclick="switchTab('payroll')" id="tab-btn-payroll" class="tab-btn flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-sm font-semibold transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-100">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+        </svg>
+        <span>4. Bảng Tính Lương & Phiếu Lương</span>
+      </button>
+    </nav>
+
+    <!-- Print Container -->
+    <div id="print-area">
+
+      <!-- ========================================================= -->
+      <!-- TAB 1: ATTENDANCE MATRIX                                  -->
+      <!-- ========================================================= -->
+      <section id="view-matrix" class="space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <!-- Toolbar -->
+          <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 no-print">
+            <div>
+              <h2 id="matrix-title" class="text-base sm:text-lg font-bold text-slate-800">Bảng Chấm Công Tháng 10/2026</h2>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Click trái đổi: <span class="font-semibold text-emerald-600">x</span> (1 công) → <span class="font-semibold text-amber-600">x/2</span> (0.5 công) → <span class="font-semibold text-rose-600">N</span> (nghỉ 0 công) → <span class="text-slate-400">Trống</span>. Click <strong>phải</strong> (hoặc nút sửa) để chỉnh giờ ca.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="text" id="matrix-filter-input" oninput="renderMatrix()" placeholder="Lọc tên hoặc bộ phận..." class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 w-44 sm:w-52" />
+              <div class="hidden xl:flex items-center gap-2 text-xs bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
+                <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded bg-emerald-100 text-emerald-700 font-bold inline-flex items-center justify-center">x</span> 1</span>
+                <span class="inline-flex items-center gap-1"><span class="w-5 h-4 rounded bg-amber-100 text-amber-700 font-bold inline-flex items-center justify-center text-[10px]">x/2</span> 0.5</span>
+                <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded bg-rose-100 text-rose-700 font-bold inline-flex items-center justify-center">N</span> 0</span>
+              </div>
+              <button onclick="openAddEmployeeModal()" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold rounded-xl transition flex items-center gap-1.5 shadow-sm">
+                <span>+ Thêm nhân viên</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Matrix Table -->
+          <div class="table-container overflow-x-auto relative">
+            <table class="w-full text-xs border-collapse select-none" id="matrix-table">
+              <thead id="matrix-thead" class="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+                <!-- Rendered by JS -->
+              </thead>
+              <tbody id="matrix-tbody" class="divide-y divide-slate-100">
+                <!-- Rendered by JS -->
+              </tbody>
+              <tfoot id="matrix-tfoot" class="bg-slate-50 font-bold text-slate-800 border-t-2 border-slate-300">
+                <!-- Rendered by JS -->
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- TAB 2: SHIFT & HOURLY DETAILS                             -->
+      <!-- ========================================================= -->
+      <section id="view-shifts" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-slate-800">Chi Tiết Giờ Làm & Ca Thực Tế</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Hỗ trợ nhiều ca ngăn cách bởi <code class="bg-slate-100 px-1 rounded">&amp;</code> (VD: <code class="bg-slate-100 px-1 rounded">9h00 - 13h00 &amp; 16h00 - 23h00</code>), ca qua đêm (<code class="bg-slate-100 px-1 rounded">17h00 - 00h00</code>) hoặc nhập nhanh tổng giờ thủ công.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+              <div class="flex items-center gap-2 flex-1 sm:flex-initial">
+                <label for="shift-emp-select" class="text-xs font-semibold text-slate-600 whitespace-nowrap">Nhân viên:</label>
+                <select id="shift-emp-select" onchange="renderShiftsTab()" class="w-full sm:w-64 bg-slate-50 border border-slate-300 text-slate-900 text-sm font-semibold rounded-xl px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                  <!-- Populated by JS -->
+                </select>
+              </div>
+              <div class="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5">
+                <label for="manual-hours-input" class="text-xs font-semibold text-amber-900 whitespace-nowrap">Tổng giờ thủ công:</label>
+                <input type="number" id="manual-hours-input" step="0.25" min="0" placeholder="Tự động" onchange="handleManualHoursChange(this.value)" class="w-24 bg-white border border-amber-300 rounded-lg px-2 py-1 text-xs sm:text-sm font-bold text-right text-amber-950 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                <button type="button" onclick="clearManualHours()" title="Xóa giờ thủ công, dùng tổng từ từng ca" class="text-[11px] px-2 py-1 rounded bg-amber-200/80 hover:bg-amber-300 text-amber-950 font-semibold">Auto</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Selected Employee Shift Summary Cards -->
+          <div id="shift-summary-cards" class="grid grid-cols-2 sm:grid-cols-4 gap-3 my-4">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- 30/31 Days Detailed Shift Table -->
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead class="bg-slate-100 text-slate-700 text-xs uppercase font-bold border-b border-slate-200">
+                <tr>
+                  <th class="py-3 px-3">Ngày</th>
+                  <th class="py-3 px-3 text-center">Thứ</th>
+                  <th class="py-3 px-3 text-center">Trạng thái</th>
+                  <th class="py-3 px-3">Khung giờ ca làm việc</th>
+                  <th class="py-3 px-3 text-right">Số giờ</th>
+                  <th class="py-3 px-3">Ghi chú ca</th>
+                  <th class="py-3 px-3 text-center no-print">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="shift-detail-tbody" class="divide-y divide-slate-100">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- TAB 3: ADVANCES & STORE CONSUMPTION (ỨNG ĐỒ & ĐIỀU CHỈNH)  -->
+      <!-- ========================================================= -->
+      <section id="view-advances" class="hidden space-y-4">
+        <!-- Quick Per-Employee Advance, PrePaid, Bonus, Rate Editor -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-800">Chỉnh Nhanh Ứng Đồ, Đã Trả Trước, Phụ Cấp & Đơn Giá</h3>
+              <p class="text-xs text-slate-500">Sửa trực tiếp cho từng nhân viên — tự động lưu và cập nhật sang Bảng Tính Lương.</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-xs sm:text-sm text-left border-collapse">
+              <thead class="bg-slate-100 text-slate-700 text-xs uppercase font-bold border-b border-slate-200">
+                <tr>
+                  <th class="py-2.5 px-3">Nhân viên</th>
+                  <th class="py-2.5 px-2.5">Hình thức</th>
+                  <th class="py-2.5 px-2.5 text-right">Đơn giá</th>
+                  <th class="py-2.5 px-2.5 text-right">Phụ cấp</th>
+                  <th class="py-2.5 px-2.5 text-right text-rose-600">Ứng đồ quán</th>
+                  <th class="py-2.5 px-2.5 text-right text-amber-700">Đã trả trước</th>
+                  <th class="py-2.5 px-2.5 text-center no-print">Xóa NV</th>
+                </tr>
+              </thead>
+              <tbody id="adv-quick-tbody" class="divide-y divide-slate-100">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <!-- Add Advance Form -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 h-fit no-print">
+            <h3 class="text-base font-bold text-slate-800 mb-1">+ Ghi Nhận Dòng Ứng Đồ / Tạm Ứng</h3>
+            <p class="text-xs text-slate-500 mb-4">Thêm dòng chi tiết ứng đồ; tổng ứng đồ của mỗi nhân viên sẽ tự cộng vào ô "Ứng đồ quán" ở trên.</p>
+
+            <form onsubmit="handleAddAdvance(event)" class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Nhân viên *</label>
+                <select id="adv-emp" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500">
+                  <!-- Populated by JS -->
+                </select>
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Ngày trong tháng *</label>
+                  <input type="number" id="adv-day" min="1" max="31" value="15" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Số tiền (VNĐ) *</label>
+                  <input type="number" id="adv-amount" min="0" step="1000" placeholder="VD: 35000" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Nội dung ứng đồ / ghi chú *</label>
+                <input type="text" id="adv-note" placeholder="VD: 1 bao thuốc TL cứng, 2 lon bia..." required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div class="flex flex-wrap gap-1.5 pt-1">
+                <button type="button" onclick="quickFillAdvance('1 bao thuốc TL cứng', 35000)" class="text-[11px] px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">+ Thuốc TL cứng (35k)</button>
+                <button type="button" onclick="quickFillAdvance('1 bao thuốc TL mềm', 30000)" class="text-[11px] px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">+ Thuốc TL mềm (30k)</button>
+                <button type="button" onclick="quickFillAdvance('Ứng tiền mặt', 500000)" class="text-[11px] px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">+ Ứng tiền 500k</button>
+              </div>
+              <button type="submit" class="w-full py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm rounded-xl transition shadow-sm mt-2">
+                Lưu khoản ứng
+              </button>
+            </form>
+          </div>
+
+          <!-- Advances List -->
+          <div class="lg:col-span-2 space-y-4">
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5">
+              <div class="flex items-center justify-between mb-3">
+                <div>
+                  <h3 class="text-base font-bold text-slate-800">Nhật Ký Ứng Đồ & Tạm Ứng Chi Tiết</h3>
+                  <p class="text-xs text-slate-500">Các dòng ghi nhận phát sinh trong tháng</p>
+                </div>
+                <span id="adv-total-badge" class="px-3 py-1 rounded-full bg-rose-100 text-rose-700 font-bold text-xs">Tổng: 0đ</span>
+              </div>
+
+              <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                <table class="w-full text-sm text-left border-collapse">
+                  <thead class="bg-slate-100 text-slate-700 text-xs uppercase font-bold border-b border-slate-200">
+                    <tr>
+                      <th class="py-2.5 px-3">Ngày</th>
+                      <th class="py-2.5 px-3">Nhân viên</th>
+                      <th class="py-2.5 px-3">Nội dung ứng đồ</th>
+                      <th class="py-2.5 px-3 text-right">Số tiền</th>
+                      <th class="py-2.5 px-3 text-center no-print">Xóa</th>
+                    </tr>
+                  </thead>
+                  <tbody id="advances-tbody" class="divide-y divide-slate-100">
+                    <!-- Populated by JS -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- TAB 4: PAYROLL & PAYSLIPS (BẢNG TÍNH LƯƠNG)               -->
+      <!-- ========================================================= -->
+      <section id="view-payroll" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+            <div>
+              <h2 id="payroll-title" class="text-base sm:text-lg font-bold text-slate-800">Bảng Tính Lương Nhân Viên Tháng 10/2026</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Chỉnh sửa trực tiếp hình thức tính, đơn giá, phụ cấp, ứng đồ hoặc số tiền đã trả trước; hỗ trợ Nhập/Xuất CSV và In phiếu lương.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <button type="button" onclick="triggerImportCSV()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold rounded-xl transition flex items-center gap-1.5 shadow-sm no-print">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+                </svg>
+                <span>Nhập file .csv</span>
+              </button>
+              <button type="button" onclick="exportCSV()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold rounded-xl transition flex items-center gap-1.5 shadow-sm no-print">
+                <span>Xuất file .csv</span>
+              </button>
+              <div class="text-right">
+                <span class="text-xs text-slate-500 block">Tổng quỹ lương thực lĩnh:</span>
+                <span id="payroll-grand-total" class="text-xl font-extrabold text-emerald-600">0đ</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto mt-4 border border-slate-200 rounded-xl">
+            <table class="w-full text-xs sm:text-sm text-left border-collapse">
+              <thead class="bg-slate-100 text-slate-700 text-xs uppercase font-bold border-b border-slate-200">
+                <tr>
+                  <th class="py-3 px-2.5 text-center">TT</th>
+                  <th class="py-3 px-3">Họ và tên</th>
+                  <th class="py-3 px-2.5">Cách tính</th>
+                  <th class="py-3 px-2.5 text-right">Công / Giờ</th>
+                  <th class="py-3 px-2.5 text-right">Đơn giá (VNĐ)</th>
+                  <th class="py-3 px-2.5 text-right">Lương cơ bản</th>
+                  <th class="py-3 px-2.5 text-right">Phụ cấp</th>
+                  <th class="py-3 px-2.5 text-right text-rose-600">Ứng đồ</th>
+                  <th class="py-3 px-2.5 text-right text-amber-700">Đã trả trước</th>
+                  <th class="py-3 px-3 text-right bg-emerald-50/70 text-emerald-800">Thực lĩnh</th>
+                  <th class="py-3 px-2.5 text-center no-print">Phiếu lương</th>
+                </tr>
+              </thead>
+              <tbody id="payroll-tbody" class="divide-y divide-slate-100">
+                <!-- Populated by JS -->
+              </tbody>
+              <tfoot id="payroll-tfoot" class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
+                <!-- Populated by JS -->
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 1: EDIT SHIFT TIME FOR A SPECIFIC DAY               -->
+  <!-- ========================================================= -->
+  <div id="shift-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 id="shift-modal-title" class="text-base font-bold text-slate-800">Chấm Giờ Ca Làm Việc</h3>
+          <p id="shift-modal-subtitle" class="text-xs text-slate-500">Ngày</p>
+        </div>
+        <button onclick="closeModal('shift-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">✕</button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Trạng thái ngày công</label>
+          <select id="sm-status" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-medium">
+            <option value="x">x — Làm cả ngày (1 công)</option>
+            <option value="x/2">x/2 — Làm nửa ngày (0.5 công)</option>
+            <option value="N">N — Nghỉ (0 công)</option>
+            <option value="">Trống — Không chấm (0 công)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Khung giờ làm việc (hỗ trợ nhiều ca cách nhau bởi &amp;)</label>
+          <input type="text" id="sm-range" placeholder="VD: 16h00 - 23h30 hoặc 9h00 - 13h00 & 16h00 - 23h00" oninput="previewShiftHours()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-mono" />
+        </div>
+
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" onclick="applyShiftPreset('16h00 - 22h00')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">16h00 - 22h00 (6h)</button>
+          <button type="button" onclick="applyShiftPreset('16h00 - 23h00')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">16h00 - 23h00 (7h)</button>
+          <button type="button" onclick="applyShiftPreset('17h00 - 00h00')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">17h00 - 00h00 (7h)</button>
+          <button type="button" onclick="applyShiftPreset('9h00 - 13h00 & 16h00 - 23h00')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">2 ca: 9-13h &amp; 16-23h (11h)</button>
+          <button type="button" onclick="applyShiftPreset('')" class="text-xs px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600">Xóa giờ ca</button>
+        </div>
+
+        <div class="bg-amber-50 border border-amber-200/80 rounded-xl p-3 flex items-center justify-between">
+          <span class="text-xs font-medium text-amber-900">Thời lượng quy đổi:</span>
+          <span id="sm-calculated-hours" class="text-sm font-extrabold text-amber-700">0.00 giờ</span>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Ghi chú ca (tùy chọn)</label>
+          <input type="text" id="sm-note" placeholder="VD: Làm thêm giờ đóng quán..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+        <button onclick="closeModal('shift-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Hủy</button>
+        <button onclick="saveShiftModal()" class="px-4 py-2 rounded-xl text-sm font-bold bg-slate-900 hover:bg-slate-800 text-white">Lưu chấm công</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 2: ADD EMPLOYEE                                     -->
+  <!-- ========================================================= -->
+  <div id="emp-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-bold text-slate-800">+ Thêm Nhân Viên Mới</h3>
+        <button onclick="closeModal('emp-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <form onsubmit="handleAddEmployee(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Họ và tên nhân viên *</label>
+          <input type="text" id="new-emp-name" required placeholder="VD: Minh Anh" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Chức vụ / Bộ phận *</label>
+          <input type="text" id="new-emp-role" required placeholder="VD: NV Bàn, Phụ Bếp, Thu Ngân..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Hình thức lương</label>
+            <select id="new-emp-paytype" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm">
+              <option value="daily">Theo ngày công</option>
+              <option value="hourly">Theo giờ làm</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Đơn giá (VNĐ)</label>
+            <input type="number" id="new-emp-rate" value="250000" step="1000" min="0" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeModal('emp-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Hủy</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Thêm vào bảng</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 3: CREATE NEW MONTH                                 -->
+  <!-- ========================================================= -->
+  <div id="month-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-bold text-slate-800">Tạo Bảng Chấm Công Tháng Mới</h3>
+        <button onclick="closeModal('month-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <form onsubmit="handleCreateNewMonth(event)" class="space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Tháng</label>
+            <select id="nm-month" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold">
+              <option value="12" selected>Tháng 12</option>
+              <option value="1">Tháng 01</option>
+              <option value="2">Tháng 02</option>
+              <option value="3">Tháng 03</option>
+              <option value="4">Tháng 04</option>
+              <option value="5">Tháng 05</option>
+              <option value="6">Tháng 06</option>
+              <option value="7">Tháng 07</option>
+              <option value="8">Tháng 08</option>
+              <option value="9">Tháng 09</option>
+              <option value="10">Tháng 10</option>
+              <option value="11">Tháng 11</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Năm</label>
+            <input type="number" id="nm-year" value="2026" min="2025" max="2035" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold" />
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-xs text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-200 cursor-pointer">
+          <input type="checkbox" id="nm-copy-staff" checked class="rounded text-amber-500 focus:ring-amber-500" />
+          <span>Sao chép danh sách nhân viên & đơn giá lương từ tháng hiện tại</span>
+        </label>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeModal('month-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Hủy</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-bold bg-slate-900 hover:bg-slate-800 text-white">Tạo bảng mới</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 4: PAYSLIP PREVIEW & PRINT                          -->
+  <!-- ========================================================= -->
+  <div id="payslip-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div id="payslip-content" class="space-y-4">
+        <!-- Populated dynamically -->
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-200 no-print">
+        <button onclick="closeModal('payslip-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Đóng</button>
+        <button onclick="printPayslip()" class="px-4 py-2 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1.5">
+          <span>In phiếu lương</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 5: RESET CONFIRMATION                               -->
+  <!-- ========================================================= -->
+  <!-- MODAL 5: RESET CONFIRMATION FOR CURRENT MONTH             -->
+  <!-- ========================================================= -->
+  <div id="reset-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+      <h3 id="reset-modal-title" class="text-base font-bold text-slate-800">Khôi phục dữ liệu gốc tháng này?</h3>
+      <p id="reset-modal-desc" class="text-xs text-slate-600 leading-relaxed">
+        Thao tác này sẽ đưa bảng chấm công, giờ ca, ứng đồ và lương của tháng đang chọn về đúng dữ liệu gốc ban đầu.
+      </p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeModal('reset-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Hủy</button>
+        <button onclick="confirmResetData()" class="px-4 py-2 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-500 text-white">Đồng ý khôi phục</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. INITIAL DATA FOR OCTOBER 2026 (T10) & NOVEMBER 2026 (T11)
+    // =========================================================================
+    const STORAGE_KEY = 'quan_cham_cong_2026_v2';
+
+    // Parse shift expressions such as:
+    // "16h30 - 22h00", "17h00 - 00h00", "9h00 - 13h00  & 16h00 - 23h00", "16:00 - 00:30"
+    function parseShiftExpression(expr) {
+      if (!expr || typeof expr !== 'string') return 0;
+      const segments = expr.split('&').map(s => s.trim()).filter(Boolean);
+      let totalMinutes = 0;
+
+      for (const seg of segments) {
+        const parts = seg.split(/\s*[-–—]\s*/);
+        if (parts.length !== 2) continue;
+
+        const parseHM = (raw) => {
+          const clean = raw.trim().toLowerCase().replace(/\s+/g, '');
+          // Match "16h30", "16h", "16:30", "16"
+          let m = clean.match(/^(\d{1,2})h(\d{1,2})?$/);
+          if (!m) m = clean.match(/^(\d{1,2}):(\d{1,2})$/);
+          if (!m) m = clean.match(/^(\d{1,2})$/);
+          if (!m) return null;
+          const hh = parseInt(m[1], 10);
+          const mm = m[2] ? parseInt(m[2], 10) : 0;
+          if (hh < 0 || hh > 29 || mm < 0 || mm > 59) return null;
+          return hh * 60 + mm;
+        };
+
+        const startMin = parseHM(parts[0]);
+        const endMin = parseHM(parts[1]);
+        if (startMin === null || endMin === null) continue;
+
+        let diff = endMin - startMin;
+        if (diff <= 0) {
+          diff += 24 * 60; // Overnight shift e.g. 17h00 -> 00h00 (7h) or 16h00 -> 00h30 (8.5h)
+        }
+        totalMinutes += diff;
+      }
+
+      return Math.round((totalMinutes / 60) * 100) / 100;
+    }
+
+    function buildShiftMapFromRanges(rangesObj, defaultNotes = {}) {
+      const result = {};
+      for (const [dayStr, rangeText] of Object.entries(rangesObj)) {
+        const day = Number(dayStr);
+        const hours = parseShiftExpression(rangeText);
+        result[day] = {
+          range: rangeText.trim(),
+          hours,
+          note: defaultNotes[day] || ''
+        };
+      }
+      return result;
+    }
+
+    function buildOctober2026() {
+      const makeAtt31 = (mapByStatus) => {
+        const att = {};
+        for (let d = 1; d <= 31; d++) att[d] = '';
+        for (const [status, days] of Object.entries(mapByStatus)) {
+          for (const d of days) att[d] = status;
+        }
+        return att;
+      };
+
+      const range = (start, end) => {
+        const arr = [];
+        for (let d = start; d <= end; d++) arr.push(d);
+        return arr;
+      };
+
+      // #4 Toàn: 23..30 + 31 (9h00 - 13h00 & 16h00 - 23h00 = 11h) => 59.5h
+      const toanRanges = {
+        23: '16h30 - 22h00',
+        24: '16h00 - 22h00',
+        25: '16h00 - 22h00',
+        26: '16h00 - 22h00',
+        27: '16h00 - 22h00',
+        28: '16h00 - 22h00',
+        29: '16h00 - 22h00',
+        30: '17h00 - 00h00',
+        31: '9h00 - 13h00 & 16h00 - 23h00'
+      };
+
+      // #5 Hào: 23..29 => 41.5h
+      const haoRanges = {
+        23: '16h30 - 22h00',
+        24: '16h00 - 22h00',
+        25: '16h00 - 22h00',
+        26: '16h00 - 22h00',
+        27: '16h00 - 22h00',
+        28: '16h00 - 22h00',
+        29: '16h00 - 22h00'
+      };
+
+      // #6 Cường: 23..30 => 56.0h
+      const cuongT10Ranges = {
+        23: '16h00 - 23h30',
+        24: '16h00 - 23h30',
+        25: '16h00 - 23h00',
+        26: '16h00 - 23h00',
+        27: '16h00 - 23h00',
+        28: '18h00 - 23h30',
+        29: '16h00 - 23h30',
+        30: '16h00 - 23h00'
+      };
+
+      // #7 Minh: 23..25 => 22.0h
+      const minhRanges = {
+        23: '16h00 - 23h30',
+        24: '16h00 - 23h30',
+        25: '16h00 - 23h00'
+      };
+
+      // #9 Cô Lan (Thử Việc Tạp Vụ): 23..29 => 12h/ngày * 7 = 84.0h
+      const coLanT10Ranges = {
+        23: '9h00 - 21h00',
+        24: '9h00 - 21h00',
+        25: '9h00 - 21h00',
+        26: '9h00 - 21h00',
+        27: '9h00 - 21h00',
+        28: '9h00 - 21h00',
+        29: '9h00 - 21h00'
+      };
+
+      return {
+        year: 2026,
+        month: 10,
+        daysInMonth: 31,
+        employees: [
+          {
+            id: 't10_emp_1',
+            name: 'Vũ Tiến Lộc',
+            role: 'QL',
+            payType: 'daily',
+            rate: 400000,
+            bonus: 0,
+            advance: 0,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt31({ x: range(13, 31) }),
+            shifts: {}
+          },
+          {
+            id: 't10_emp_2',
+            name: 'Triệu Huệ',
+            role: 'Bếp Trưởng',
+            payType: 'daily',
+            rate: 700000,
+            bonus: 0,
+            advance: 0,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt31({
+              x: [...range(16, 26), ...range(29, 31)],
+              N: [27, 28]
+            }),
+            shifts: {}
+          },
+          {
+            id: 't10_emp_3',
+            name: 'Đạt',
+            role: 'Bàn',
+            payType: 'daily',
+            rate: 260000,
+            bonus: 0,
+            advance: 0,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt31({ x: range(18, 31) }),
+            shifts: {}
+          },
+          {
+            id: 't10_emp_4',
+            name: 'Toàn',
+            role: 'Bàn',
+            payType: 'hourly',
+            rate: 30000,
+            bonus: 0,
+            advance: 0,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt31({ x: range(20, 31) }),
+            shifts: buildShiftMapFromRanges(toanRanges, {
+              30: 'Ca đêm 17h00 - 00h00 (7h)',
+              31: '2 ca: 9h00-13h00 & 16h00-23h00 (11h)'
+            })
+          },
+          {
+            id: 't10_emp_5',
+            name: 'Hào',
+            role: 'Bàn',
+            payType: 'hourly',
+            rate: 30000,
+            bonus: 0,
+            advance: 0,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt31({
+              x: range(20, 29),
+              N: [30, 31]
+            }),
+            shifts: buildShiftMapFromRanges(haoRanges)
+          },
+          {
+            id: 't10_emp_6',
+            name: 'Cường',
+            role: 'Bàn',
+            payType: 'hourly',
+            rate: 30000,
+            bonus: 0,
+            advance: 0,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt31({
+              x: [...range(16, 19), 21, ...range(23, 30)],
+              N: [20, 22, 31]
+            }),
+            shifts: buildShiftMapFromRanges(cuongT10Ranges)
+          },
+          {
+            id: 't10_emp_7',
+            name: 'Minh',
+            role: 'Bàn',
+            payType: 'hourly',
+            rate: 30000,
+            bonus: 0,
+            advance: 0,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt31({
+              x: [...range(16, 19), ...range(21, 25)],
+              N: [20]
+            }),
+            shifts: buildShiftMapFromRanges(minhRanges)
+          },
+          {
+            id: 't10_emp_8',
+            name: 'Bắc',
+            role: 'Thớt',
+            payType: 'daily',
+            rate: 250000,
+            bonus: 0,
+            advance: 0,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt31({ x: range(16, 31) }),
+            shifts: {}
+          },
+          {
+            id: 't10_emp_9',
+            name: 'Cô Lan',
+            role: 'Thử Việc Tạp Vụ',
+            payType: 'hourly',
+            rate: 30000,
+            bonus: 0,
+            advance: 0,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt31({ x: range(22, 31) }),
+            shifts: buildShiftMapFromRanges(coLanT10Ranges)
+          },
+          {
+            id: 't10_emp_14',
+            name: 'NV #14',
+            role: 'Nhân viên',
+            payType: 'daily',
+            rate: 250000,
+            bonus: 0,
+            advance: 0,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt31({ x: [9] }),
+            shifts: {}
+          }
+        ],
+        advances: []
+      };
+    }
+
+    function buildNovember2026() {
+      const cuongRanges = {
+        2:  '16:00 - 22:30',
+        3:  '16:00 - 22:00',
+        4:  '16:00 - 22:00',
+        5:  '16:00 - 23:00',
+        6:  '16:00 - 23:00',
+        7:  '16:00 - 23:00',
+        8:  '16:00 - 23:00',
+        9:  '16:00 - 22:30',
+        10: '16:00 - 23:00',
+        11: '16:00 - 23:00',
+        12: '16:00 - 23:00',
+        13: '16:00 - 23:00',
+        14: '16:00 - 00:30',
+        15: '16:00 - 22:00',
+        16: '16:00 - 23:00',
+        17: '15:30 - 23:00',
+        18: '16:00 - 22:00',
+        20: '16:00 - 22:00',
+        21: '17:00 - 23:30',
+        22: '16:00 - 23:00',
+        23: '16:00 - 23:00',
+        25: '16:00 - 20:00',
+        26: '16:00 - 23:00',
+        27: '16:00 - 22:00',
+        30: '16:00 - 23:45'
+      };
+
+      const makeAtt30 = (mapByStatus) => {
+        const att = {};
+        for (let d = 1; d <= 30; d++) att[d] = '';
+        for (const [status, days] of Object.entries(mapByStatus)) {
+          for (const d of days) att[d] = status;
+        }
+        return att;
+      };
+
+      const range = (start, end) => {
+        const arr = [];
+        for (let d = start; d <= end; d++) arr.push(d);
+        return arr;
+      };
+
+      return {
+        year: 2026,
+        month: 11,
+        daysInMonth: 30,
+        employees: [
+          {
+            id: 't11_emp_1',
+            name: 'Vũ Thanh Lịch',
+            role: 'Quản Lý',
+            payType: 'daily',
+            rate: 400000,
+            bonus: 0,
+            advance: 1100000,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt30({ x: range(1, 30) }),
+            shifts: {}
+          },
+          {
+            id: 't11_emp_2',
+            name: 'Triệu Huệ',
+            role: 'Bếp Chính',
+            payType: 'daily',
+            rate: 700000,
+            bonus: 0,
+            advance: 5000000,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt30({ x: [...range(1, 27), 30] }),
+            shifts: {}
+          },
+          {
+            id: 't11_emp_3',
+            name: 'Đạt',
+            role: 'NV Order',
+            payType: 'daily',
+            rate: 260000,
+            bonus: 0,
+            advance: 3988000,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt30({ x: [...range(1, 4), ...range(6, 30)] }),
+            shifts: {}
+          },
+          {
+            id: 't11_emp_4',
+            name: 'Cô Lan',
+            role: 'Tạp Vụ',
+            payType: 'daily',
+            rate: 250000,
+            bonus: 0,
+            advance: 0,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt30({ x: [...range(2, 24), ...range(26, 30)] }),
+            shifts: {}
+          },
+          {
+            id: 't11_emp_5',
+            name: 'Nguyên',
+            role: 'NV Bàn - Phụ Bếp',
+            payType: 'daily',
+            rate: 250000,
+            bonus: 0,
+            advance: 3018000,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt30({ x: [...range(2, 25), ...range(28, 30)] }),
+            shifts: {}
+          },
+          {
+            id: 't11_emp_6',
+            name: 'Cường',
+            role: 'NV Bàn',
+            payType: 'hourly',
+            rate: 30000,
+            bonus: 0,
+            advance: 1500000,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt30({ x: Object.keys(cuongRanges).map(Number) }),
+            shifts: buildShiftMapFromRanges(cuongRanges, {
+              14: 'Làm qua đêm đến 00:30',
+              17: 'Vào sớm 15:30',
+              25: 'Ca ngắn 4 tiếng',
+              30: 'Về muộn 23:45'
+            })
+          },
+          {
+            id: 't11_emp_7',
+            name: 'Nghĩa',
+            role: 'Chảo non',
+            payType: 'daily',
+            rate: 260000,
+            bonus: 0,
+            advance: 4057000,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt30({
+              x: [...range(10, 18), ...range(20, 24), ...range(27, 30)],
+              'x/2': [19]
+            }),
+            shifts: {}
+          },
+          {
+            id: 't11_emp_8',
+            name: 'Dũng',
+            role: 'Bếp',
+            payType: 'daily',
+            rate: 250000,
+            bonus: 0,
+            advance: 0,
+            prePaid: 0,
+            manualHours: null,
+            attendance: makeAtt30({ x: [...range(16, 21), ...range(23, 30)] }),
+            shifts: {}
+          },
+          {
+            id: 't11_emp_9',
+            name: 'Đức Béo',
+            role: 'NV Bàn',
+            payType: 'hourly',
+            rate: 30000,
+            bonus: 0,
+            advance: 18000,
+            prePaid: 0,
+            manualHours: 5.0,
+            attendance: makeAtt30({ x: [29] }),
+            shifts: {
+              29: { range: 'Ca 5.0h (chưa TT)', hours: 5.0, note: 'Chỉ tính 1 ca chưa thanh toán; các ngày 23-28/11 đã TT' }
+            }
+          }
+        ],
+        advances: [
+          { id: 't11_adv_1', empId: 't11_emp_1', day: 30, note: 'Ứng đồ quán tháng 11', amount: 1100000 },
+          { id: 't11_adv_2', empId: 't11_emp_2', day: 30, note: 'Ứng đồ quán tháng 11', amount: 5000000 },
+          { id: 't11_adv_3', empId: 't11_emp_3', day: 30, note: 'Ứng đồ quán tháng 11', amount: 3988000 },
+          { id: 't11_adv_4', empId: 't11_emp_5', day: 30, note: 'Ứng đồ quán tháng 11', amount: 3018000 },
+          { id: 't11_adv_5', empId: 't11_emp_6', day: 30, note: 'Ứng đồ quán tháng 11', amount: 1500000 },
+          { id: 't11_adv_6', empId: 't11_emp_7', day: 30, note: 'Ứng đồ quán tháng 11', amount: 4057000 },
+          { id: 't11_adv_7', empId: 't11_emp_9', day: 29, note: 'Ứng đồ quán (18k)', amount: 18000 }
+        ]
+      };
+    }
+
+    function getDefaultMonthData(key) {
+      if (key === '2026-10') return buildOctober2026();
+      if (key === '2026-11') return buildNovember2026();
+      const [yStr, mStr] = key.split('-');
+      const year = Number(yStr) || 2026;
+      const month = Number(mStr) || 12;
+      return {
+        year,
+        month,
+        daysInMonth: getDaysInMonth(year, month),
+        employees: [],
+        advances: []
+      };
+    }
+
+    // =========================================================================
+    // 2. STATE MANAGEMENT & LOCAL STORAGE
+    // =========================================================================
+    let appState = {
+      currentKey: '2026-10',
+      months: {}
+    };
+
+    let currentTab = 'matrix';
+    let editingShiftContext = { empId: null, day: null };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.months && Object.keys(parsed.months).length > 0) {
+            appState = parsed;
+            if (!appState.months['2026-10']) appState.months['2026-10'] = buildOctober2026();
+            if (!appState.months['2026-11']) appState.months['2026-11'] = buildNovember2026();
+            return;
+          }
+        }
+      } catch (e) {
+        console.error('Lỗi đọc localStorage:', e);
+      }
+      appState = {
+        currentKey: '2026-10',
+        months: {
+          '2026-10': buildOctober2026(),
+          '2026-11': buildNovember2026()
+        }
+      };
+      saveState();
+    }
+
+    function saveState(toastMsg = null) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        if (toastMsg) showToast(toastMsg);
+      } catch (e) {
+        console.error('Lỗi lưu localStorage:', e);
+      }
+    }
+
+    function getCurrentMonthData() {
+      return appState.months[appState.currentKey];
+    }
+
+    // =========================================================================
+    // 3. HELPER FUNCTIONS (DATES, TIME PARSING, FORMATTING)
+    // =========================================================================
+    const DAY_NAMES_VI = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+
+    function getDayOfWeek(year, month, day) {
+      const d = new Date(year, month - 1, day);
+      return DAY_NAMES_VI[d.getDay()];
+    }
+
+    function isWeekend(year, month, day) {
+      const dow = new Date(year, month - 1, day).getDay();
+      return dow === 0 || dow === 6;
+    }
+
+    function getDaysInMonth(year, month) {
+      return new Date(year, month, 0).getDate();
+    }
+
+    function formatCurrency(num) {
+      return Math.round(num || 0).toLocaleString('vi-VN') + 'đ';
+    }
+
+    function formatHoursText(decimalHours) {
+      const h = Math.floor(decimalHours);
+      const m = Math.round((decimalHours - h) * 60);
+      return `${h} giờ ${m > 0 ? m + ' phút' : ''}`.trim();
+    }
+
+    function getEmployeeStats(emp, daysInMonth) {
+      let fullDays = 0;
+      let halfDays = 0;
+      let offDays = 0;
+      let shiftHours = 0;
+      let shiftCount = 0;
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const status = (emp.attendance && emp.attendance[d]) || '';
+        if (status === 'x') fullDays += 1;
+        else if (status === 'x/2') halfDays += 1;
+        else if (status === 'N') offDays += 1;
+
+        const sh = emp.shifts && emp.shifts[d];
+        if (sh && Number(sh.hours) > 0) {
+          shiftHours += Number(sh.hours);
+          shiftCount += 1;
+        }
+      }
+
+      const totalWorkDays = fullDays + halfDays * 0.5;
+      const computedHours = Math.round(shiftHours * 100) / 100;
+      const hasManual = emp.manualHours !== null && emp.manualHours !== undefined && emp.manualHours !== '' && !Number.isNaN(Number(emp.manualHours));
+      const totalHours = hasManual ? Math.round(Number(emp.manualHours) * 100) / 100 : computedHours;
+
+      return {
+        fullDays,
+        halfDays,
+        offDays,
+        totalWorkDays,
+        shiftCount,
+        computedHours,
+        hasManual,
+        totalHours
+      };
+    }
+
+    function getEmployeeAdvanceTotal(data, emp) {
+      const linesTotal = data.advances
+        .filter(a => a.empId === emp.id)
+        .reduce((s, a) => s + (Number(a.amount) || 0), 0);
+      const directAdv = Number(emp.advance) || 0;
+      return Math.max(directAdv, linesTotal);
+    }
+
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const bg = type === 'success' ? 'bg-slate-900 text-white' : 'bg-amber-500 text-slate-950';
+      el.className = `${bg} px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all duration-300 translate-y-2 opacity-0`;
+      el.innerHTML = `<span>✓</span><span>${msg}</span>`;
+      container.appendChild(el);
+      requestAnimationFrame(() => {
+        el.classList.remove('translate-y-2', 'opacity-0');
+      });
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 2400);
+    }
+
+    // =========================================================================
+    // 4. RENDERING LOGIC (HEADER, KPIS, TABS)
+    // =========================================================================
+    function renderMonthSelector() {
+      const sel = document.getElementById('month-select');
+      const keys = Object.keys(appState.months).sort();
+      sel.innerHTML = keys.map(k => {
+        const m = appState.months[k];
+        return `<option value="${k}" ${k === appState.currentKey ? 'selected' : ''}>Tháng ${String(m.month).padStart(2, '0')}/${m.year}</option>`;
+      }).join('');
+    }
+
+    function updateKPIs() {
+      const data = getCurrentMonthData();
+      const totalStaff = data.employees.length;
+      const hourlyStaff = data.employees.filter(e => e.payType === 'hourly').length;
+      const dailyStaff = totalStaff - hourlyStaff;
+
+      let sumFull = 0, sumHalf = 0, sumDays = 0, sumHours = 0;
+      const hourBreakdowns = [];
+
+      data.employees.forEach(emp => {
+        const st = getEmployeeStats(emp, data.daysInMonth);
+        sumFull += st.fullDays;
+        sumHalf += st.halfDays;
+        sumDays += st.totalWorkDays;
+        sumHours += st.totalHours;
+        if (st.totalHours > 0) {
+          hourBreakdowns.push(`${emp.name} ${st.totalHours}h`);
+        }
+      });
+
+      const sumAdv = data.employees.reduce((acc, e) => acc + getEmployeeAdvanceTotal(data, e), 0);
+      const sumPrePaid = data.employees.reduce((acc, e) => acc + (Number(e.prePaid) || 0), 0);
+
+      document.getElementById('kpi-staff').textContent = totalStaff;
+      document.getElementById('kpi-staff-sub').textContent = `${dailyStaff} tính ngày • ${hourlyStaff} tính giờ`;
+
+      document.getElementById('kpi-days').textContent = sumDays.toFixed(1);
+      document.getElementById('kpi-days-sub').textContent = `${sumFull} công x • ${sumHalf} công x/2`;
+
+      document.getElementById('kpi-hours').textContent = `${Math.round(sumHours * 100) / 100}h`;
+      document.getElementById('kpi-hours-sub').textContent = hourBreakdowns.length > 0 ? hourBreakdowns.slice(0, 3).join(' • ') + (hourBreakdowns.length > 3 ? '...' : '') : 'Chưa có ca ghi giờ';
+
+      document.getElementById('kpi-advances').textContent = formatCurrency(sumAdv);
+      document.getElementById('kpi-advances-sub').textContent = `Đã thanh toán trước: ${formatCurrency(sumPrePaid)}`;
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 1: MATRIX RENDER
+    // -------------------------------------------------------------------------
+    function renderMatrix() {
+      const data = getCurrentMonthData();
+      const filterText = (document.getElementById('matrix-filter-input')?.value || '').trim().toLowerCase();
+      document.getElementById('matrix-title').textContent = `Bảng Chấm Công Tháng ${String(data.month).padStart(2, '0')}/${data.year} (${data.daysInMonth} ngày)`;
+
+      let theadHtml = `<tr>
+        <th class="sticky-col-1 bg-slate-100 py-2.5 px-2 text-center border-r border-slate-200 min-w-[42px]">TT</th>
+        <th class="sticky-col-2 bg-slate-100 py-2.5 px-3 text-left border-r border-slate-200 min-w-[130px]">Họ và tên</th>
+        <th class="sticky-col-3 bg-slate-100 py-2.5 px-2.5 text-left border-r border-slate-200 min-w-[125px]">Chức vụ</th>`;
+
+      for (let d = 1; d <= data.daysInMonth; d++) {
+        const dow = getDayOfWeek(data.year, data.month, d);
+        const wknd = isWeekend(data.year, data.month, d);
+        const thBg = dow === 'CN' ? 'bg-rose-100/80 text-rose-800' : (wknd ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-700');
+        theadHtml += `<th class="${thBg} py-1.5 px-1 text-center border-r border-slate-200 min-w-[38px]">
+          <div class="text-[11px] font-bold leading-tight">${String(d).padStart(2, '0')}</div>
+          <div class="text-[9px] font-medium opacity-75">${dow}</div>
+        </th>`;
+      }
+
+      theadHtml += `
+        <th class="sticky-right-2 bg-amber-100 text-amber-950 py-2 px-2 text-center border-l border-r border-slate-300 min-w-[78px]">Tổng công</th>
+        <th class="sticky-right-1 bg-emerald-100 text-emerald-950 py-2 px-2 text-center min-w-[78px]">Tổng giờ</th>
+      </tr>`;
+      document.getElementById('matrix-thead').innerHTML = theadHtml;
+
+      const dailyHeadcount = Array(data.daysInMonth + 1).fill(0);
+      let grandTotalDays = 0;
+      let grandTotalHours = 0;
+
+      const filteredEmployees = data.employees.filter(emp => {
+        if (!filterText) return true;
+        return emp.name.toLowerCase().includes(filterText) || emp.role.toLowerCase().includes(filterText);
+      });
+
+      const tbodyHtml = filteredEmployees.map((emp) => {
+        const originalIdx = data.employees.findIndex(e => e.id === emp.id);
+        const stats = getEmployeeStats(emp, data.daysInMonth);
+        grandTotalDays += stats.totalWorkDays;
+        grandTotalHours += stats.totalHours;
+
+        let rowHtml = `<tr class="hover:bg-slate-50/90 group">
+          <td class="sticky-col-1 bg-white group-hover:bg-slate-50 py-2 px-2 text-center font-semibold text-slate-500 border-r border-slate-200">${originalIdx + 1}</td>
+          <td class="sticky-col-2 bg-white group-hover:bg-slate-50 py-2 px-3 font-bold text-slate-800 border-r border-slate-200 whitespace-nowrap">
+            <div class="flex items-center justify-between gap-1">
+              <span>${emp.name}</span>
+              ${emp.payType === 'hourly' ? '<span title="Tính lương theo giờ" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-semibold">Giờ</span>' : ''}
+            </div>
+          </td>
+          <td class="sticky-col-3 bg-white group-hover:bg-slate-50 py-2 px-2.5 text-slate-500 border-r border-slate-200 whitespace-nowrap">${emp.role}</td>`;
+
+        for (let d = 1; d <= data.daysInMonth; d++) {
+          const val = emp.attendance[d] || '';
+          const shift = emp.shifts && emp.shifts[d];
+          const hasShift = shift && Number(shift.hours) > 0;
+          const dow = getDayOfWeek(data.year, data.month, d);
+
+          if (val === 'x') dailyHeadcount[d] += 1;
+          else if (val === 'x/2') dailyHeadcount[d] += 0.5;
+
+          let cellStyle = dow === 'CN' ? 'bg-rose-50/30' : '';
+          let badge = '<span class="text-slate-300 text-[10px]">·</span>';
+
+          if (val === 'x') {
+            cellStyle = 'bg-emerald-50/80';
+            badge = `<span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-emerald-500 text-white font-bold text-xs shadow-2xs">x</span>`;
+          } else if (val === 'x/2') {
+            cellStyle = 'bg-amber-50/80';
+            badge = `<span class="inline-flex items-center justify-center px-1 h-6 rounded-lg bg-amber-500 text-white font-bold text-[10px] shadow-2xs">x/2</span>`;
+          } else if (val === 'N') {
+            cellStyle = 'bg-rose-50/70';
+            badge = `<span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-rose-100 text-rose-700 font-bold text-xs border border-rose-200">N</span>`;
+          }
+
+          const titleTip = hasShift
+            ? `${emp.name} (${d}/${data.month}): ${shift.range || ''} (${shift.hours}h) — Click phải để sửa`
+            : `${emp.name} (${d}/${data.month}): Click đổi trạng thái | Click phải chỉnh giờ`;
+
+          rowHtml += `<td
+            onclick="cycleAttendance('${emp.id}', ${d})"
+            oncontextmenu="openShiftModal(event, '${emp.id}', ${d})"
+            title="${titleTip}"
+            class="${cellStyle} relative py-1.5 px-0.5 text-center border-r border-slate-100 cursor-pointer hover:ring-2 hover:ring-inset hover:ring-amber-400 transition">
+            ${badge}
+            ${hasShift ? `<span class="block text-[9px] font-bold text-blue-700 leading-none mt-0.5">${shift.hours}h</span>` : ''}
+          </td>`;
+        }
+
+        rowHtml += `
+          <td class="sticky-right-2 bg-amber-50/90 group-hover:bg-amber-100/80 py-2 px-2 text-center font-extrabold text-amber-900 border-l border-r border-slate-300">
+            ${stats.totalWorkDays.toFixed(1)}
+          </td>
+          <td onclick="jumpToEmployeeShifts('${emp.id}')" title="Xem chi tiết ca giờ của ${emp.name}" class="sticky-right-1 bg-emerald-50/90 group-hover:bg-emerald-100/80 py-2 px-2 text-center font-extrabold text-emerald-800 cursor-pointer underline-offset-2 hover:underline">
+            ${stats.totalHours > 0 ? stats.totalHours + 'h' : '-'}
+          </td>
+        </tr>`;
+
+        return rowHtml;
+      }).join('');
+
+      document.getElementById('matrix-tbody').innerHTML = tbodyHtml || `<tr><td colspan="${data.daysInMonth + 5}" class="py-8 text-center text-slate-400">Không tìm thấy nhân viên phù hợp.</td></tr>`;
+
+      let tfootHtml = `<tr>
+        <td class="sticky-col-1 bg-slate-100 py-2.5 px-2 text-center border-r border-slate-200">∑</td>
+        <td class="sticky-col-2 bg-slate-100 py-2.5 px-3 text-left border-r border-slate-200">Tổng công / ngày</td>
+        <td class="sticky-col-3 bg-slate-100 py-2.5 px-2.5 text-left text-slate-500 font-normal border-r border-slate-200">${filteredEmployees.length} nhân sự</td>`;
+
+      for (let d = 1; d <= data.daysInMonth; d++) {
+        tfootHtml += `<td class="py-2 px-1 text-center text-[11px] text-slate-700 border-r border-slate-200">${dailyHeadcount[d]}</td>`;
+      }
+
+      tfootHtml += `
+        <td class="sticky-right-2 bg-amber-200/80 text-amber-950 py-2.5 px-2 text-center border-l border-r border-slate-300">${grandTotalDays.toFixed(1)}</td>
+        <td class="sticky-right-1 bg-emerald-200/80 text-emerald-950 py-2.5 px-2 text-center">${Math.round(grandTotalHours * 100) / 100}h</td>
+      </tr>`;
+      document.getElementById('matrix-tfoot').innerHTML = tfootHtml;
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 2: SHIFTS DETAIL RENDER
+    // -------------------------------------------------------------------------
+    function populateEmployeeDropdowns() {
+      const data = getCurrentMonthData();
+      const shiftSel = document.getElementById('shift-emp-select');
+      const prevVal = shiftSel.value;
+
+      const defaultId = data.employees.find(e => e.id === prevVal)
+        ? prevVal
+        : (data.employees.find(e => e.payType === 'hourly')?.id || data.employees[0]?.id || '');
+
+      shiftSel.innerHTML = data.employees.map(e => {
+        const st = getEmployeeStats(e, data.daysInMonth);
+        return `<option value="${e.id}" ${e.id === defaultId ? 'selected' : ''}>${e.name} — ${e.role} (${st.totalHours > 0 ? st.totalHours + 'h' : st.totalWorkDays + ' công'})</option>`;
+      }).join('');
+
+      const advSel = document.getElementById('adv-emp');
+      advSel.innerHTML = data.employees.map(e => `<option value="${e.id}">${e.name} (${e.role})</option>`).join('');
+    }
+
+    function renderShiftsTab() {
+      const data = getCurrentMonthData();
+      const empId = document.getElementById('shift-emp-select').value;
+      const emp = data.employees.find(e => e.id === empId);
+      if (!emp) return;
+
+      const stats = getEmployeeStats(emp, data.daysInMonth);
+      const manualInput = document.getElementById('manual-hours-input');
+      manualInput.value = stats.hasManual ? emp.manualHours : '';
+      manualInput.placeholder = `Auto (${stats.computedHours}h)`;
+
+      let minShift = Infinity;
+      let maxShift = 0;
+
+      for (let d = 1; d <= data.daysInMonth; d++) {
+        const sh = emp.shifts && emp.shifts[d];
+        if (sh && Number(sh.hours) > 0) {
+          if (sh.hours < minShift) minShift = sh.hours;
+          if (sh.hours > maxShift) maxShift = sh.hours;
+        }
+      }
+      if (minShift === Infinity) minShift = 0;
+      const avgShift = stats.shiftCount > 0 ? (stats.computedHours / stats.shiftCount).toFixed(2) : '0.00';
+
+      document.getElementById('shift-summary-cards').innerHTML = `
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80">
+          <span class="text-xs text-slate-500 block">Tổng giờ tính lương</span>
+          <span class="text-xl font-extrabold text-emerald-600 mt-0.5 block">${stats.totalHours} giờ</span>
+          <span class="text-[11px] text-slate-500">${stats.hasManual ? 'Đang dùng giờ thủ công (tổng ca: ' + stats.computedHours + 'h)' : (stats.totalHours > 0 ? formatHoursText(stats.totalHours) : 'Chưa có giờ ca')}</span>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80">
+          <span class="text-xs text-slate-500 block">Số ca / Ngày công</span>
+          <span class="text-xl font-extrabold text-slate-800 mt-0.5 block">${stats.shiftCount} ca / ${stats.totalWorkDays} công</span>
+          <span class="text-[11px] text-slate-500">${stats.offDays} ngày đánh N (nghỉ)</span>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80">
+          <span class="text-xs text-slate-500 block">Trung bình / ca</span>
+          <span class="text-xl font-extrabold text-amber-600 mt-0.5 block">${avgShift} giờ</span>
+          <span class="text-[11px] text-slate-500">Dài nhất: ${maxShift}h • Ngắn nhất: ${minShift}h</span>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80">
+          <span class="text-xs text-slate-500 block">Tạm tính lương giờ</span>
+          <span class="text-xl font-extrabold text-blue-600 mt-0.5 block">${formatCurrency(stats.totalHours * emp.rate)}</span>
+          <span class="text-[11px] text-slate-500">Đơn giá: ${formatCurrency(emp.rate)}/giờ</span>
+        </div>
+      `;
+
+      let rowsHtml = '';
+      for (let d = 1; d <= data.daysInMonth; d++) {
+        const dow = getDayOfWeek(data.year, data.month, d);
+        const status = emp.attendance[d] || '';
+        const sh = (emp.shifts && emp.shifts[d]) || { range: '', hours: 0, note: '' };
+        const isInactive = !status && !sh.hours;
+
+        let statusBadge = '<span class="text-xs text-slate-400">Trống</span>';
+        if (status === 'x') statusBadge = '<span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 font-bold text-xs">x (1 công)</span>';
+        else if (status === 'x/2') statusBadge = '<span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-700 font-bold text-xs">x/2 (0.5 công)</span>';
+        else if (status === 'N') statusBadge = '<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 font-bold text-xs">N (Nghỉ)</span>';
+
+        rowsHtml += `<tr class="${isInactive ? 'bg-slate-50/60 text-slate-400' : 'bg-white hover:bg-amber-50/30'}">
+          <td class="py-2.5 px-3 font-semibold text-slate-700 whitespace-nowrap">${String(d).padStart(2, '0')}/${String(data.month).padStart(2, '0')}/${data.year}</td>
+          <td class="py-2.5 px-3 text-center">
+            <span class="px-2 py-0.5 rounded text-xs font-semibold ${dow === 'CN' ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}">${dow}</span>
+          </td>
+          <td class="py-2.5 px-3 text-center">${statusBadge}</td>
+          <td class="py-2.5 px-3 font-mono text-xs sm:text-sm text-slate-800">${sh.range || '—'}</td>
+          <td class="py-2.5 px-3 text-right font-bold ${sh.hours > 0 ? 'text-emerald-700' : 'text-slate-400'}">${sh.hours > 0 ? sh.hours.toFixed(2) + 'h' : '0.00'}</td>
+          <td class="py-2.5 px-3 text-xs text-slate-500">${sh.note || ''}</td>
+          <td class="py-2.5 px-3 text-center no-print">
+            <button onclick="openShiftModal(null, '${emp.id}', ${d})" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-amber-500 hover:text-slate-950 text-slate-700 text-xs font-semibold transition">
+              Sửa ca
+            </button>
+          </td>
+        </tr>`;
+      }
+
+      document.getElementById('shift-detail-tbody').innerHTML = rowsHtml;
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 3: ADVANCES & EMPLOYEE PAY SETTINGS RENDER
+    // -------------------------------------------------------------------------
+    function renderAdvancesTab() {
+      const data = getCurrentMonthData();
+
+      // Quick per-employee editor table
+      document.getElementById('adv-quick-tbody').innerHTML = data.employees.map(emp => {
+        const advTotal = getEmployeeAdvanceTotal(data, emp);
+        return `<tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-3 whitespace-nowrap">
+            <div class="font-bold text-slate-800">${emp.name}</div>
+            <div class="text-[11px] text-slate-500">${emp.role}</div>
+          </td>
+          <td class="py-2.5 px-2.5">
+            <select onchange="updateEmployeeField('${emp.id}', 'payType', this.value)" class="bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-xs font-semibold text-slate-700">
+              <option value="daily" ${emp.payType === 'daily' ? 'selected' : ''}>Theo ngày</option>
+              <option value="hourly" ${emp.payType === 'hourly' ? 'selected' : ''}>Theo giờ</option>
+            </select>
+          </td>
+          <td class="py-2.5 px-2.5 text-right">
+            <input type="number" value="${emp.rate}" step="1000" min="0" onchange="updateEmployeeField('${emp.id}', 'rate', this.value)" class="w-24 text-right bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          </td>
+          <td class="py-2.5 px-2.5 text-right">
+            <input type="number" value="${emp.bonus || 0}" step="10000" min="0" onchange="updateEmployeeField('${emp.id}', 'bonus', this.value)" class="w-24 text-right bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          </td>
+          <td class="py-2.5 px-2.5 text-right">
+            <input type="number" value="${advTotal}" step="1000" min="0" onchange="updateEmployeeDirectAdvance('${emp.id}', this.value)" class="w-28 text-right font-bold text-rose-600 bg-rose-50/60 border border-rose-200 rounded-lg px-2 py-1 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-rose-400" />
+          </td>
+          <td class="py-2.5 px-2.5 text-right">
+            <input type="number" value="${emp.prePaid || 0}" step="10000" min="0" onchange="updateEmployeeField('${emp.id}', 'prePaid', this.value)" class="w-28 text-right font-medium text-amber-900 bg-amber-50/60 border border-amber-200 rounded-lg px-2 py-1 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          </td>
+          <td class="py-2.5 px-2.5 text-center no-print">
+            <button onclick="deleteEmployee('${emp.id}')" title="Xóa nhân viên" class="p-1.5 rounded-lg text-slate-400 hover:bg-rose-100 hover:text-rose-600 transition">✕</button>
+          </td>
+        </tr>`;
+      }).join('');
+
+      // Detailed advance lines
+      const sorted = [...data.advances].sort((a, b) => a.day - b.day);
+      let totalLines = 0;
+
+      const tbody = document.getElementById('advances-tbody');
+      if (sorted.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400 text-sm">Chưa có dòng ứng đồ chi tiết nào trong tháng này (bạn có thể nhập trực tiếp ô "Ứng đồ quán" ở bảng trên hoặc thêm dòng mới bên trái).</td></tr>`;
+      } else {
+        tbody.innerHTML = sorted.map(adv => {
+          const emp = data.employees.find(e => e.id === adv.empId);
+          totalLines += Number(adv.amount) || 0;
+          return `<tr class="hover:bg-slate-50">
+            <td class="py-2.5 px-3 font-semibold text-slate-700 whitespace-nowrap">${String(adv.day).padStart(2, '0')}/${String(data.month).padStart(2, '0')}</td>
+            <td class="py-2.5 px-3 font-bold text-slate-800 whitespace-nowrap">${emp ? emp.name : 'Nhân viên đã xóa'}</td>
+            <td class="py-2.5 px-3 text-slate-600">${adv.note}</td>
+            <td class="py-2.5 px-3 text-right">
+              <input type="number" value="${adv.amount}" step="1000" min="0"
+                onchange="updateAdvanceLineAmount('${adv.id}', this.value)"
+                class="w-28 text-right font-bold text-rose-600 bg-rose-50/60 border border-rose-200 rounded-lg px-2 py-1 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-rose-400" />
+            </td>
+            <td class="py-2.5 px-3 text-center no-print">
+              <button onclick="deleteAdvanceLine('${adv.id}')" title="Xóa dòng ứng" class="p-1.5 rounded-lg text-slate-400 hover:bg-rose-100 hover:text-rose-600 transition">✕</button>
+            </td>
+          </tr>`;
+        }).join('');
+      }
+
+      const grandAdv = data.employees.reduce((s, e) => s + getEmployeeAdvanceTotal(data, e), 0);
+      document.getElementById('adv-total-badge').textContent = `Tổng ứng đồ: ${formatCurrency(grandAdv)} (chi tiết: ${formatCurrency(totalLines)})`;
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 4: PAYROLL RENDER
+    // -------------------------------------------------------------------------
+    function renderPayrollTab() {
+      const data = getCurrentMonthData();
+      document.getElementById('payroll-title').textContent = `Bảng Tính Lương Nhân Viên Tháng ${String(data.month).padStart(2, '0')}/${data.year}`;
+
+      let sumBase = 0, sumBonus = 0, sumAdv = 0, sumPrePaid = 0, sumNet = 0;
+
+      const rowsHtml = data.employees.map((emp, idx) => {
+        const stats = getEmployeeStats(emp, data.daysInMonth);
+        const qty = emp.payType === 'hourly' ? stats.totalHours : stats.totalWorkDays;
+        const unitLabel = emp.payType === 'hourly' ? 'giờ' : 'công';
+        const basePay = Math.round(qty * (Number(emp.rate) || 0));
+        const bonus = Number(emp.bonus) || 0;
+        const empAdv = getEmployeeAdvanceTotal(data, emp);
+        const prePaid = Number(emp.prePaid) || 0;
+        const netPay = basePay + bonus - empAdv - prePaid;
+
+        sumBase += basePay;
+        sumBonus += bonus;
+        sumAdv += empAdv;
+        sumPrePaid += prePaid;
+        sumNet += netPay;
+
+        return `<tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-2.5 text-center font-semibold text-slate-500">${idx + 1}</td>
+          <td class="py-2.5 px-3 whitespace-nowrap">
+            <div class="font-bold text-slate-800">${emp.name}</div>
+            <div class="text-[11px] text-slate-500">${emp.role}</div>
+          </td>
+          <td class="py-2.5 px-2.5">
+            <select onchange="updateEmployeeField('${emp.id}', 'payType', this.value)" class="bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-xs font-semibold text-slate-700">
+              <option value="daily" ${emp.payType === 'daily' ? 'selected' : ''}>Theo ngày</option>
+              <option value="hourly" ${emp.payType === 'hourly' ? 'selected' : ''}>Theo giờ</option>
+            </select>
+          </td>
+          <td class="py-2.5 px-2.5 text-right font-bold text-slate-800 whitespace-nowrap">
+            ${qty} <span class="text-xs font-normal text-slate-500">${unitLabel}</span>
+          </td>
+          <td class="py-2.5 px-2.5 text-right">
+            <input type="number" value="${emp.rate}" step="1000" min="0"
+              onchange="updateEmployeeField('${emp.id}', 'rate', this.value)"
+              class="w-24 sm:w-28 text-right bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs sm:text-sm font-semibold focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+          </td>
+          <td class="py-2.5 px-2.5 text-right font-semibold text-slate-700 whitespace-nowrap">${formatCurrency(basePay)}</td>
+          <td class="py-2.5 px-2.5 text-right">
+            <input type="number" value="${bonus}" step="10000" min="0"
+              onchange="updateEmployeeField('${emp.id}', 'bonus', this.value)"
+              class="w-24 text-right bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs sm:text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+          </td>
+          <td class="py-2.5 px-2.5 text-right">
+            <input type="number" value="${empAdv}" step="1000" min="0"
+              onchange="updateEmployeeDirectAdvance('${emp.id}', this.value)"
+              class="w-28 text-right font-semibold text-rose-600 bg-rose-50/50 border border-rose-200 rounded-lg px-2 py-1 text-xs sm:text-sm focus:ring-2 focus:ring-rose-400 focus:outline-none" />
+          </td>
+          <td class="py-2.5 px-2.5 text-right">
+            <input type="number" value="${prePaid}" step="10000" min="0"
+              onchange="updateEmployeeField('${emp.id}', 'prePaid', this.value)"
+              class="w-24 text-right bg-amber-50/60 border border-amber-200 rounded-lg px-2 py-1 text-xs sm:text-sm text-amber-900 font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+          </td>
+          <td class="py-2.5 px-3 text-right font-extrabold text-emerald-700 bg-emerald-50/50 whitespace-nowrap">${formatCurrency(netPay)}</td>
+          <td class="py-2.5 px-2.5 text-center no-print">
+            <button onclick="openPayslipModal('${emp.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 text-white text-xs font-semibold transition whitespace-nowrap">
+              Xem phiếu
+            </button>
+          </td>
+        </tr>`;
+      }).join('');
+
+      document.getElementById('payroll-tbody').innerHTML = rowsHtml;
+      document.getElementById('payroll-grand-total').textContent = formatCurrency(sumNet);
+
+      document.getElementById('payroll-tfoot').innerHTML = `<tr>
+        <td colspan="5" class="py-3 px-3 text-right uppercase text-xs">Tổng cộng toàn quán:</td>
+        <td class="py-3 px-2.5 text-right whitespace-nowrap">${formatCurrency(sumBase)}</td>
+        <td class="py-3 px-2.5 text-right whitespace-nowrap">${formatCurrency(sumBonus)}</td>
+        <td class="py-3 px-2.5 text-right text-rose-600 whitespace-nowrap">-${formatCurrency(sumAdv)}</td>
+        <td class="py-3 px-2.5 text-right text-amber-800 whitespace-nowrap">-${formatCurrency(sumPrePaid)}</td>
+        <td class="py-3 px-3 text-right text-emerald-700 bg-emerald-100/70 text-sm sm:text-base whitespace-nowrap">${formatCurrency(sumNet)}</td>
+        <td class="no-print"></td>
+      </tr>`;
+    }
+
+    function renderAll() {
+      renderMonthSelector();
+      updateKPIs();
+      populateEmployeeDropdowns();
+      renderMatrix();
+      renderShiftsTab();
+      renderAdvancesTab();
+      renderPayrollTab();
+    }
+
+    // =========================================================================
+    // 5. USER INTERACTIONS & EVENT HANDLERS
+    // =========================================================================
+    function switchTab(tabName) {
+      currentTab = tabName;
+      ['matrix', 'shifts', 'advances', 'payroll'].forEach(t => {
+        const view = document.getElementById(`view-${t}`);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (t === tabName) {
+          view.classList.remove('hidden');
+          btn.classList.add('bg-slate-900', 'text-white', 'shadow-sm');
+          btn.classList.remove('text-slate-600', 'hover:bg-slate-100');
+        } else {
+          view.classList.add('hidden');
+          btn.classList.remove('bg-slate-900', 'text-white', 'shadow-sm');
+          btn.classList.add('text-slate-600', 'hover:bg-slate-100');
+        }
+      });
+    }
+
+    function jumpToEmployeeShifts(empId) {
+      switchTab('shifts');
+      document.getElementById('shift-emp-select').value = empId;
+      renderShiftsTab();
+    }
+
+    // Cycle: "" -> "x" -> "x/2" -> "N" -> ""
+    function cycleAttendance(empId, day) {
+      const data = getCurrentMonthData();
+      const emp = data.employees.find(e => e.id === empId);
+      if (!emp) return;
+
+      const cur = emp.attendance[day] || '';
+      const order = ['', 'x', 'x/2', 'N'];
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      emp.attendance[day] = next;
+
+      if ((next === 'N' || next === '') && emp.shifts && emp.shifts[day]) {
+        delete emp.shifts[day];
+      }
+
+      saveState();
+      renderAll();
+    }
+
+    function openShiftModal(event, empId, day) {
+      if (event) event.preventDefault();
+      const data = getCurrentMonthData();
+      const emp = data.employees.find(e => e.id === empId);
+      if (!emp) return;
+
+      editingShiftContext = { empId, day };
+      const dow = getDayOfWeek(data.year, data.month, day);
+      document.getElementById('shift-modal-title').textContent = `Chấm Giờ Ca — ${emp.name}`;
+      document.getElementById('shift-modal-subtitle').textContent = `Ngày ${String(day).padStart(2, '0')}/${String(data.month).padStart(2, '0')}/${data.year} (${dow})`;
+
+      const sh = (emp.shifts && emp.shifts[day]) || { range: '', hours: 0, note: '' };
+      document.getElementById('sm-status').value = emp.attendance[day] || (sh.hours > 0 ? 'x' : 'x');
+      document.getElementById('sm-range').value = sh.range || '';
+      document.getElementById('sm-note').value = sh.note || '';
+      previewShiftHours();
+
+      const modal = document.getElementById('shift-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function applyShiftPreset(rangeText) {
+      document.getElementById('sm-range').value = rangeText;
+      if (rangeText) {
+        document.getElementById('sm-status').value = 'x';
+      }
+      previewShiftHours();
+    }
+
+    function previewShiftHours() {
+      const expr = document.getElementById('sm-range').value;
+      const hrs = parseShiftExpression(expr);
+      document.getElementById('sm-calculated-hours').textContent = `${hrs.toFixed(2)} giờ`;
+    }
+
+    function saveShiftModal() {
+      const { empId, day } = editingShiftContext;
+      const data = getCurrentMonthData();
+      const emp = data.employees.find(e => e.id === empId);
+      if (!emp) return;
+
+      const status = document.getElementById('sm-status').value;
+      const rangeText = document.getElementById('sm-range').value.trim();
+      const note = document.getElementById('sm-note').value.trim();
+      const hours = parseShiftExpression(rangeText);
+
+      emp.attendance[day] = status;
+      if (!emp.shifts) emp.shifts = {};
+
+      if ((hours > 0 || rangeText || note) && status !== 'N') {
+        emp.shifts[day] = { range: rangeText, hours, note };
+      } else {
+        delete emp.shifts[day];
+      }
+
+      emp.manualHours = null;
+      saveState(`Đã lưu ngày ${String(day).padStart(2, '0')}/${data.month} cho ${emp.name}`);
+      closeModal('shift-modal');
+      renderAll();
+    }
+
+    function handleManualHoursChange(val) {
+      const data = getCurrentMonthData();
+      const empId = document.getElementById('shift-emp-select').value;
+      const emp = data.employees.find(e => e.id === empId);
+      if (!emp) return;
+
+      if (val === '' || val === null) {
+        emp.manualHours = null;
+      } else {
+        emp.manualHours = Math.max(0, Number(val) || 0);
+      }
+      saveState(`Đã cập nhật tổng giờ cho ${emp.name}`);
+      renderAll();
+    }
+
+    function clearManualHours() {
+      const data = getCurrentMonthData();
+      const empId = document.getElementById('shift-emp-select').value;
+      const emp = data.employees.find(e => e.id === empId);
+      if (!emp) return;
+      emp.manualHours = null;
+      saveState(`Đã chuyển về tính tự động theo từng ca cho ${emp.name}`);
+      renderAll();
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    function openAddEmployeeModal() {
+      const el = document.getElementById('emp-modal');
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function handleAddEmployee(e) {
+      e.preventDefault();
+      const data = getCurrentMonthData();
+      const name = document.getElementById('new-emp-name').value.trim();
+      const role = document.getElementById('new-emp-role').value.trim();
+      const payType = document.getElementById('new-emp-paytype').value;
+      const rate = Number(document.getElementById('new-emp-rate').value) || 0;
+
+      if (!name) return;
+      data.employees.push({
+        id: 'emp_' + Date.now(),
+        name,
+        role,
+        payType,
+        rate,
+        bonus: 0,
+        advance: 0,
+        prePaid: 0,
+        manualHours: null,
+        attendance: {},
+        shifts: {}
+      });
+
+      saveState(`Đã thêm nhân viên ${name}`);
+      closeModal('emp-modal');
+      e.target.reset();
+      renderAll();
+    }
+
+    function deleteEmployee(empId) {
+      const data = getCurrentMonthData();
+      const emp = data.employees.find(e => e.id === empId);
+      if (!emp) return;
+      data.employees = data.employees.filter(e => e.id !== empId);
+      data.advances = data.advances.filter(a => a.empId !== empId);
+      saveState(`Đã xóa ${emp.name}`);
+      renderAll();
+    }
+
+    // Advances & Employee fields handlers
+    function quickFillAdvance(note, amount) {
+      document.getElementById('adv-note').value = note;
+      document.getElementById('adv-amount').value = amount;
+    }
+
+    function handleAddAdvance(e) {
+      e.preventDefault();
+      const data = getCurrentMonthData();
+      const empId = document.getElementById('adv-emp').value;
+      const day = Math.min(data.daysInMonth, Math.max(1, Number(document.getElementById('adv-day').value) || 1));
+      const amount = Math.max(0, Number(document.getElementById('adv-amount').value) || 0);
+      const note = document.getElementById('adv-note').value.trim();
+
+      data.advances.push({
+        id: 'adv_' + Date.now(),
+        empId,
+        day,
+        note,
+        amount
+      });
+
+      const emp = data.employees.find(x => x.id === empId);
+      if (emp) {
+        const linesSum = data.advances.filter(a => a.empId === empId).reduce((s, a) => s + (Number(a.amount) || 0), 0);
+        emp.advance = linesSum;
+      }
+
+      saveState('Đã lưu khoản ứng đồ & tự động lưu');
+      document.getElementById('adv-note').value = '';
+      document.getElementById('adv-amount').value = '';
+      renderAll();
+    }
+
+    function updateAdvanceLineAmount(advId, val) {
+      const data = getCurrentMonthData();
+      const adv = data.advances.find(a => a.id === advId);
+      if (!adv) return;
+      adv.amount = Math.max(0, Number(val) || 0);
+      const emp = data.employees.find(e => e.id === adv.empId);
+      if (emp) {
+        emp.advance = data.advances.filter(a => a.empId === emp.id).reduce((s, a) => s + (Number(a.amount) || 0), 0);
+      }
+      saveState('Đã cập nhật & tự động lưu');
+      renderAll();
+    }
+
+    function deleteAdvanceLine(advId) {
+      const data = getCurrentMonthData();
+      const adv = data.advances.find(a => a.id === advId);
+      const empId = adv ? adv.empId : null;
+      data.advances = data.advances.filter(a => a.id !== advId);
+      if (empId) {
+        const emp = data.employees.find(e => e.id === empId);
+        if (emp) {
+          emp.advance = data.advances.filter(a => a.empId === empId).reduce((s, a) => s + (Number(a.amount) || 0), 0);
+        }
+      }
+      saveState('Đã xóa khoản ứng & tự động lưu');
+      renderAll();
+    }
+
+    function updateEmployeeDirectAdvance(empId, val) {
+      const data = getCurrentMonthData();
+      const emp = data.employees.find(e => e.id === empId);
+      if (!emp) return;
+      const newVal = Math.max(0, Number(val) || 0);
+      emp.advance = newVal;
+      // Sync single summary advance line if lines exist
+      const empLines = data.advances.filter(a => a.empId === empId);
+      if (empLines.length === 1) {
+        empLines[0].amount = newVal;
+      } else if (empLines.length === 0 && newVal > 0) {
+        data.advances.push({
+          id: 'adv_' + Date.now(),
+          empId,
+          day: data.daysInMonth,
+          note: `Ứng đồ quán tháng ${data.month}`,
+          amount: newVal
+        });
+      }
+      saveState(`Đã cập nhật ứng đồ cho ${emp.name} & lưu`);
+      updateKPIs();
+      renderAdvancesTab();
+      renderPayrollTab();
+    }
+
+    function updateEmployeeField(empId, field, value) {
+      const data = getCurrentMonthData();
+      const emp = data.employees.find(e => e.id === empId);
+      if (!emp) return;
+
+      if (field === 'payType') {
+        emp.payType = value;
+      } else {
+        emp[field] = Math.max(0, Number(value) || 0);
+      }
+
+      saveState(`Đã lưu thay đổi của ${emp.name}`);
+      updateKPIs();
+      renderMatrix();
+      renderShiftsTab();
+      renderAdvancesTab();
+      renderPayrollTab();
+    }
+
+    function openPayslipModal(empId) {
+      const data = getCurrentMonthData();
+      const emp = data.employees.find(e => e.id === empId);
+      if (!emp) return;
+
+      const stats = getEmployeeStats(emp, data.daysInMonth);
+      const qty = emp.payType === 'hourly' ? stats.totalHours : stats.totalWorkDays;
+      const unitLabel = emp.payType === 'hourly' ? 'giờ' : 'ngày công';
+      const basePay = Math.round(qty * emp.rate);
+      const empAdvances = data.advances.filter(a => a.empId === emp.id);
+      const totalAdv = getEmployeeAdvanceTotal(data, emp);
+      const netPay = basePay + (emp.bonus || 0) - totalAdv - (emp.prePaid || 0);
+
+      const advListHtml = empAdvances.length > 0
+        ? empAdvances.map(a => `<li class="flex justify-between text-xs py-1 border-b border-dashed border-slate-200">
+            <span>${String(a.day).padStart(2, '0')}/${String(data.month).padStart(2, '0')}: ${a.note}</span>
+            <span class="font-semibold text-rose-600">${formatCurrency(a.amount)}</span>
+          </li>`).join('')
+        : (totalAdv > 0
+          ? `<li class="flex justify-between text-xs py-1 border-b border-dashed border-slate-200"><span>Ứng đồ quán tháng ${data.month}</span><span class="font-semibold text-rose-600">${formatCurrency(totalAdv)}</span></li>`
+          : '<li class="text-xs text-slate-400 italic">Không có khoản ứng đồ trong tháng</li>');
+
+      document.getElementById('payslip-content').innerHTML = `
+        <div class="text-center border-b border-slate-200 pb-3">
+          <p class="text-xs uppercase tracking-widest text-slate-400 font-bold">Phiếu Thanh Toán Lương</p>
+          <h3 class="text-lg font-extrabold text-slate-900 mt-0.5">Tháng ${String(data.month).padStart(2, '0')}/${data.year}</h3>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div><span class="text-slate-500">Họ tên:</span> <strong class="text-slate-900">${emp.name}</strong></div>
+          <div><span class="text-slate-500">Bộ phận:</span> <strong class="text-slate-900">${emp.role}</strong></div>
+          <div><span class="text-slate-500">Ngày công:</span> <strong>${stats.totalWorkDays} công (${stats.fullDays}x, ${stats.halfDays}x/2, ${stats.offDays}N)</strong></div>
+          <div><span class="text-slate-500">Giờ ca lẻ:</span> <strong>${stats.totalHours > 0 ? stats.totalHours + ' giờ' : 'Không áp dụng'}</strong></div>
+        </div>
+        <div class="space-y-2 text-sm">
+          <div class="flex justify-between">
+            <span class="text-slate-600">Lương chính (${qty} ${unitLabel} × ${formatCurrency(emp.rate)}):</span>
+            <span class="font-bold text-slate-800">${formatCurrency(basePay)}</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-600">Phụ cấp / Thưởng thêm:</span>
+            <span class="font-bold text-slate-800">+${formatCurrency(emp.bonus || 0)}</span>
+          </div>
+          <div class="flex justify-between text-rose-600">
+            <span>Khấu trừ ứng đồ quán:</span>
+            <span class="font-bold">-${formatCurrency(totalAdv)}</span>
+          </div>
+          <div class="flex justify-between text-amber-700">
+            <span>Đã thanh toán trước:</span>
+            <span class="font-bold">-${formatCurrency(emp.prePaid || 0)}</span>
+          </div>
+          <div class="flex justify-between items-center bg-emerald-50 border border-emerald-200 p-3 rounded-xl pt-3 mt-2">
+            <span class="font-bold text-emerald-950">THỰC LĨNH CUỐI KỲ:</span>
+            <span class="text-xl font-extrabold text-emerald-700">${formatCurrency(netPay)}</span>
+          </div>
+        </div>
+        <div>
+          <p class="text-xs font-bold text-slate-700 mb-1">Chi tiết ứng đồ của quán:</p>
+          <ul class="space-y-0.5">${advListHtml}</ul>
+        </div>
+      `;
+
+      const modal = document.getElementById('payslip-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function printPayslip() {
+      const payslipHtml = document.getElementById('payslip-content').innerHTML;
+      const printArea = document.getElementById('print-area');
+      const originalHtml = printArea.innerHTML;
+      printArea.innerHTML = `<div class="max-w-md mx-auto p-6 border border-slate-300 rounded-xl">${payslipHtml}</div>`;
+      window.print();
+      printArea.innerHTML = originalHtml;
+      renderAll();
+    }
+
+    // Month switching & creation
+    function handleMonthChange(key) {
+      if (appState.months[key]) {
+        appState.currentKey = key;
+        saveState();
+        renderAll();
+      }
+    }
+
+    function openNewMonthModal() {
+      const el = document.getElementById('month-modal');
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function handleCreateNewMonth(e) {
+      e.preventDefault();
+      const month = Number(document.getElementById('nm-month').value);
+      const year = Number(document.getElementById('nm-year').value);
+      const copyStaff = document.getElementById('nm-copy-staff').checked;
+      const key = `${year}-${String(month).padStart(2, '0')}`;
+
+      if (appState.months[key]) {
+        appState.currentKey = key;
+        saveState();
+        closeModal('month-modal');
+        renderAll();
+        showToast(`Đã chuyển sang bảng Tháng ${String(month).padStart(2, '0')}/${year}`);
+        return;
+      }
+
+      const cur = getCurrentMonthData();
+      const clonedEmployees = copyStaff
+        ? cur.employees.map(emp => ({
+            id: `${key}_${emp.id}`,
+            name: emp.name,
+            role: emp.role,
+            payType: emp.payType,
+            rate: emp.rate,
+            bonus: 0,
+            advance: 0,
+            prePaid: 0,
+            manualHours: null,
+            attendance: {},
+            shifts: {}
+          }))
+        : [];
+
+      appState.months[key] = {
+        year,
+        month,
+        daysInMonth: getDaysInMonth(year, month),
+        employees: clonedEmployees,
+        advances: []
+      };
+      appState.currentKey = key;
+      saveState();
+      closeModal('month-modal');
+      renderAll();
+      showToast(`Đã tạo bảng chấm công Tháng ${String(month).padStart(2, '0')}/${year}`);
+    }
+
+    // Reset current month only
+    function openResetConfirmModal() {
+      const data = getCurrentMonthData();
+      const label = `Tháng ${String(data.month).padStart(2, '0')}/${data.year}`;
+      document.getElementById('reset-modal-title').textContent = `Khôi phục dữ liệu gốc ${label}?`;
+      document.getElementById('reset-modal-desc').textContent =
+        `Thao tác này chỉ đặt lại dữ liệu của ${label} về cấu hình gốc ban đầu, không ảnh hưởng tới các tháng khác.`;
+      const el = document.getElementById('reset-modal');
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function confirmResetData() {
+      const key = appState.currentKey;
+      appState.months[key] = getDefaultMonthData(key);
+      saveState();
+      closeModal('reset-modal');
+      renderAll();
+      showToast(`Đã khôi phục dữ liệu gốc ${key}`);
+    }
+
+    // =========================================================================
+    // 6. CSV IMPORT & EXPORT (UTF-8 BOM)
+    // =========================================================================
+    function parseCSVLine(line, delimiter = ',') {
+      const result = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === delimiter && !inQuotes) {
+          result.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      result.push(cur.trim());
+      return result;
+    }
+
+    function parseNumClean(str) {
+      if (str === undefined || str === null || str === '') return 0;
+      const cleaned = String(str).replace(/[đĐ\s]/g, '').replace(/,/g, '');
+      const n = parseFloat(cleaned);
+      return Number.isNaN(n) ? 0 : n;
+    }
+
+    function triggerImportCSV() {
+      const input = document.getElementById('csv-file-input');
+      input.value = '';
+      input.click();
+    }
+
+    function handleImportCSV(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const text = String(e.target.result || '').replace(/^\uFEFF/, '');
+          const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+          if (lines.length < 2) {
+            showToast('File CSV trống hoặc sai định dạng', 'warn');
+            return;
+          }
+
+          const firstLine = lines[0];
+          const delimiter = (firstLine.split(';').length > firstLine.split(',').length) ? ';' : ',';
+          const headers = parseCSVLine(firstLine, delimiter).map(h => h.toLowerCase());
+
+          const idxName = headers.findIndex(h => h.includes('họ và tên') || h.includes('tên') || h === 'name');
+          const idxRole = headers.findIndex(h => h.includes('chức vụ') || h.includes('bộ phận') || h === 'role');
+          const idxHours = headers.findIndex(h => h.includes('tổng giờ') || h.includes('giờ'));
+          const idxPayType = headers.findIndex(h => h.includes('hình thức') || h.includes('cách tính'));
+          const idxRate = headers.findIndex(h => h.includes('đơn giá'));
+          const idxBonus = headers.findIndex(h => h.includes('phụ cấp'));
+          const idxAdv = headers.findIndex(h => h.includes('ứng đồ'));
+          const idxPrePaid = headers.findIndex(h => h.includes('đã trả trước') || h.includes('trả trước'));
+
+          // Detect day columns like "01/10", "1/11", or day numbers
+          const dayCols = [];
+          headers.forEach((h, cIdx) => {
+            const m = h.match(/^(\d{1,2})\/(\d{1,2})$/);
+            if (m) {
+              dayCols.push({ colIdx: cIdx, day: parseInt(m[1], 10) });
+            }
+          });
+
+          const data = getCurrentMonthData();
+          let updatedCount = 0;
+
+          for (let r = 1; r < lines.length; r++) {
+            const cols = parseCSVLine(lines[r], delimiter);
+            const nameVal = idxName >= 0 ? cols[idxName] : cols[1];
+            if (!nameVal || nameVal.toLowerCase().includes('tổng')) continue;
+
+            let emp = data.employees.find(e => e.name.toLowerCase() === nameVal.toLowerCase());
+            if (!emp) {
+              emp = {
+                id: `${appState.currentKey}_imp_${Date.now()}_${r}`,
+                name: nameVal,
+                role: idxRole >= 0 && cols[idxRole] ? cols[idxRole] : 'Nhân viên',
+                payType: 'daily',
+                rate: 250000,
+                bonus: 0,
+                advance: 0,
+                prePaid: 0,
+                manualHours: null,
+                attendance: {},
+                shifts: {}
+              };
+              data.employees.push(emp);
+            }
+
+            if (idxRole >= 0 && cols[idxRole]) emp.role = cols[idxRole];
+
+            dayCols.forEach(({ colIdx, day }) => {
+              if (day >= 1 && day <= data.daysInMonth && cols[colIdx] !== undefined) {
+                const v = cols[colIdx].trim();
+                if (['x', 'x/2', 'N', ''].includes(v)) {
+                  emp.attendance[day] = v;
+                }
+              }
+            });
+
+            if (idxPayType >= 0 && cols[idxPayType]) {
+              const pt = cols[idxPayType].toLowerCase();
+              emp.payType = (pt.includes('giờ') || pt.includes('hour')) ? 'hourly' : 'daily';
+            }
+
+            if (idxRate >= 0 && cols[idxRate] !== '') emp.rate = parseNumClean(cols[idxRate]);
+            if (idxBonus >= 0 && cols[idxBonus] !== '') emp.bonus = parseNumClean(cols[idxBonus]);
+            if (idxAdv >= 0 && cols[idxAdv] !== '') {
+              emp.advance = parseNumClean(cols[idxAdv]);
+              // Sync single advance entry if present
+              const empLines = data.advances.filter(a => a.empId === emp.id);
+              if (empLines.length === 1) empLines[0].amount = emp.advance;
+            }
+            if (idxPrePaid >= 0 && cols[idxPrePaid] !== '') emp.prePaid = parseNumClean(cols[idxPrePaid]);
+
+            if (idxHours >= 0 && cols[idxHours] !== '') {
+              const hVal = parseFloat(String(cols[idxHours]).replace(/h$/i, '').trim());
+              if (!Number.isNaN(hVal)) {
+                const st = getEmployeeStats(emp, data.daysInMonth);
+                if (Math.abs(hVal - st.computedHours) > 0.001) {
+                  emp.manualHours = hVal;
+                }
+              }
+            }
+
+            updatedCount++;
+          }
+
+          saveState(`Đã nhập & lưu ${updatedCount} nhân viên từ file CSV`);
+          renderAll();
+        } catch (err) {
+          console.error(err);
+          showToast('Không thể đọc file CSV, kiểm tra lại định dạng', 'warn');
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    function exportCSV() {
+      const data = getCurrentMonthData();
+      const headers = ['TT', 'Họ và tên', 'Chức vụ'];
+      for (let d = 1; d <= data.daysInMonth; d++) {
+        headers.push(`${String(d).padStart(2, '0')}/${String(data.month).padStart(2, '0')}`);
+      }
+      headers.push('Tổng công', 'Tổng giờ', 'Hình thức lương', 'Đơn giá', 'Lương cơ bản', 'Phụ cấp', 'Ứng đồ', 'Đã trả trước', 'Thực lĩnh');
+
+      const lines = [headers.join(',')];
+
+      data.employees.forEach((emp, idx) => {
+        const st = getEmployeeStats(emp, data.daysInMonth);
+        const qty = emp.payType === 'hourly' ? st.totalHours : st.totalWorkDays;
+        const basePay = Math.round(qty * emp.rate);
+        const empAdv = getEmployeeAdvanceTotal(data, emp);
+        const netPay = basePay + (emp.bonus || 0) - empAdv - (emp.prePaid || 0);
+
+        const row = [
+          idx + 1,
+          `"${emp.name}"`,
+          `"${emp.role}"`
+        ];
+        for (let d = 1; d <= data.daysInMonth; d++) {
+          row.push(`"${emp.attendance[d] || ''}"`);
+        }
+        row.push(
+          st.totalWorkDays,
+          st.totalHours,
+          emp.payType === 'hourly' ? '"Theo giờ"' : '"Theo ngày"',
+          emp.rate,
+          basePay,
+          emp.bonus || 0,
+          empAdv,
+          emp.prePaid || 0,
+          netPay
+        );
+        lines.push(row.join(','));
+      });
+
+      const csvContent = '\uFEFF' + lines.join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Bang_Cham_Cong_T${String(data.month).padStart(2, '0')}_${data.year}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Đã xuất tệp Excel (.csv) thành công!');
+    }
+
+    function printCurrentView() {
+      window.print();
+    }
+
+    // Boot application
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      renderAll();
+    });
+  </script>
+</body>
+</html>

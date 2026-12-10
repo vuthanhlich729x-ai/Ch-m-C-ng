@@ -123,6 +123,10 @@
 
       <!-- Month Selector & Actions -->
       <div class="flex flex-wrap items-center gap-2">
+        <button id="cloud-sync-btn" onclick="manualCloudPull()" title="Bấm để tải lại dữ liệu mới nhất từ Google Sheets" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-300 flex items-center gap-1.5 transition">
+          <span id="cloud-sync-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="cloud-sync-text">Đang kết nối...</span>
+        </button>
         <div class="flex items-center bg-slate-800 rounded-xl p-1 border border-slate-700">
           <label for="month-select" class="text-xs text-slate-400 px-2 hidden sm:inline">Kỳ công:</label>
           <select id="month-select" onchange="handleMonthChange(this.value)" class="bg-slate-800 text-white text-sm font-semibold px-2.5 py-1.5 rounded-lg focus:outline-none cursor-pointer">
@@ -693,6 +697,8 @@
     let ownerSignatureDataUrl = OWNER_SIGNATURE_SRC;
 
     const STORAGE_KEY = 'quan_cham_cong_2026_v3';
+    const CLOUD_API_URL = 'https://script.google.com/macros/s/AKfycbwwYpfa2vQ-UqP2UMXAKEqhj2XT-0nnldCaQVFNPWodRzLZzd10ZATVEc76Y2H97qvG/exec';
+    const CLOUD_SECRET_TOKEN = 'QUAN2026_SECRET';
 
     // Ẩn đơn giá & lương cơ bản: mặc định ẨN mỗi lần mở trang (không lưu lại)
     // để nhân viên xem chung màn hình không so sánh lương nhau.
@@ -1241,21 +1247,122 @@
     let editingShiftContext = { empId: null, day: null };
     let activePayslipEmpId = null;
 
+    function normalizeAppState(parsed) {
+      if (!parsed || !parsed.months || Object.keys(parsed.months).length === 0) {
+        return null;
+      }
+      if (!parsed.months['2026-10']) parsed.months['2026-10'] = buildOctober2026();
+      if (!parsed.months['2026-11']) parsed.months['2026-11'] = buildNovember2026();
+      if (!parsed.currentKey || !parsed.months[parsed.currentKey]) {
+        parsed.currentKey = Object.keys(parsed.months).sort()[0] || '2026-10';
+      }
+      Object.values(parsed.months).forEach(m => {
+        (m.employees || []).forEach(emp => {
+          if (typeof emp.paid !== 'boolean') emp.paid = false;
+          if (!('paidAt' in emp)) emp.paidAt = null;
+        });
+      });
+      return parsed;
+    }
+
+    function setCloudSyncStatus(status, customLabel = null) {
+      const dot = document.getElementById('cloud-sync-dot');
+      const text = document.getElementById('cloud-sync-text');
+      if (!dot || !text) return;
+      if (status === 'syncing') {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        text.textContent = customLabel || 'Đang đồng bộ...';
+      } else if (status === 'synced') {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        text.textContent = customLabel || 'Đã lưu Google Sheet';
+      } else if (status === 'error') {
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        text.textContent = customLabel || 'Lỗi đồng bộ (lưu tạm máy)';
+      }
+    }
+
+    let cloudPushTimer = null;
+    let isCloudSyncing = false;
+
+    function pushStateToCloud() {
+      if (!CLOUD_API_URL) return;
+      clearTimeout(cloudPushTimer);
+      setCloudSyncStatus('syncing', 'Đang đẩy lên Sheet...');
+      cloudPushTimer = setTimeout(async () => {
+        try {
+          isCloudSyncing = true;
+          const res = await fetch(CLOUD_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              token: CLOUD_SECRET_TOKEN,
+              data: appState
+            })
+          });
+          const result = await res.json();
+          if (result && result.status === 'ok') {
+            setCloudSyncStatus('synced', 'Đã đồng bộ Sheet');
+          } else {
+            console.warn('Cloud push warning:', result);
+            setCloudSyncStatus('error', 'Sai token / lỗi Sheet');
+          }
+        } catch (err) {
+          console.error('Lỗi đẩy dữ liệu lên Google Sheets:', err);
+          setCloudSyncStatus('error', 'Mất kết nối Sheet');
+        } finally {
+          isCloudSyncing = false;
+        }
+      }, 600);
+    }
+
+    async function pullStateFromCloud(showSuccessToast = false) {
+      if (!CLOUD_API_URL) return false;
+      setCloudSyncStatus('syncing', 'Đang tải từ Sheet...');
+      try {
+        const url = `${CLOUD_API_URL}?token=${encodeURIComponent(CLOUD_SECRET_TOKEN)}&_t=${Date.now()}`;
+        const res = await fetch(url);
+        const cloudData = await res.json();
+        if (cloudData && cloudData.error) {
+          console.warn('Cloud get error:', cloudData.error);
+          setCloudSyncStatus('error', 'Lỗi xác thực Sheet');
+          return false;
+        }
+        const normalized = normalizeAppState(cloudData);
+        if (normalized) {
+          const prevKey = appState.currentKey;
+          appState = normalized;
+          if (prevKey && appState.months[prevKey]) {
+            appState.currentKey = prevKey;
+          }
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+          renderAll();
+          setCloudSyncStatus('synced', 'Đã đồng bộ Sheet');
+          if (showSuccessToast) showToast('Đã tải dữ liệu mới nhất từ Google Sheets');
+          return true;
+        } else {
+          // Google Sheet chưa có dữ liệu (lần đầu chạy) -> đẩy dữ liệu hiện tại lên làm gốc
+          setCloudSyncStatus('syncing', 'Khởi tạo dữ liệu Sheet...');
+          pushStateToCloud();
+          return false;
+        }
+      } catch (err) {
+        console.error('Lỗi tải dữ liệu từ Google Sheets:', err);
+        setCloudSyncStatus('error', 'Dùng bản lưu trên máy');
+        return false;
+      }
+    }
+
+    function manualCloudPull() {
+      pullStateFromCloud(true);
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('quan_cham_cong_2026_v2');
         if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && parsed.months && Object.keys(parsed.months).length > 0) {
-            appState = parsed;
-            if (!appState.months['2026-10']) appState.months['2026-10'] = buildOctober2026();
-            if (!appState.months['2026-11']) appState.months['2026-11'] = buildNovember2026();
-            Object.values(appState.months).forEach(m => {
-              (m.employees || []).forEach(emp => {
-                if (typeof emp.paid !== 'boolean') emp.paid = false;
-                if (!('paidAt' in emp)) emp.paidAt = null;
-              });
-            });
+          const normalized = normalizeAppState(JSON.parse(raw));
+          if (normalized) {
+            appState = normalized;
             return;
           }
         }
@@ -1269,13 +1376,14 @@
           '2026-11': buildNovember2026()
         }
       };
-      saveState();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
     }
 
-    function saveState(toastMsg = null) {
+    function saveState(toastMsg = null, syncCloud = true) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
         if (toastMsg) showToast(toastMsg);
+        if (syncCloud) pushStateToCloud();
       } catch (e) {
         console.error('Lỗi lưu localStorage:', e);
       }
@@ -2548,10 +2656,11 @@
     }
 
     // Boot application
-    window.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener('DOMContentLoaded', async () => {
       loadState();
       updateRateToggleBtn();
       renderAll();
+      await pullStateFromCloud(false);
     });
   </script>
 </body>

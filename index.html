@@ -669,6 +669,21 @@
   </div>
 
   <!-- ========================================================= -->
+  <!-- MODAL 6: XÁC NHẬN XÓA NHÂN VIÊN (ĐÃ NGHỈ)                  -->
+  <!-- ========================================================= -->
+  <div id="delete-emp-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+      <h3 id="del-emp-title" class="text-base font-bold text-slate-800">Xóa nhân viên?</h3>
+      <p id="del-emp-desc" class="text-xs text-slate-600 leading-relaxed"></p>
+      <div class="flex flex-col gap-2 pt-1">
+        <button onclick="confirmDeleteEmployee('month')" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-500 text-white">Chỉ xóa ở tháng này</button>
+        <button id="del-emp-all-btn" onclick="confirmDeleteEmployee('all')" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-slate-900 hover:bg-slate-700 text-white">Xóa ở tất cả các tháng</button>
+        <button onclick="closeModal('delete-emp-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Hủy</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
   <!-- MODAL 5: RESET CONFIRMATION FOR CURRENT MONTH             -->
   <!-- ========================================================= -->
   <div id="reset-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
@@ -1260,6 +1275,22 @@
         (m.employees || []).forEach(emp => {
           if (typeof emp.paid !== 'boolean') emp.paid = false;
           if (!('paidAt' in emp)) emp.paidAt = null;
+          if (!Array.isArray(emp.payments)) {
+            emp.payments = [];
+            // Dữ liệu cũ: đã ký "Đã trả lương" cả tháng -> chuyển thành 1 đợt thanh toán
+            if (emp.paid) {
+              const mny = computeEmployeeMoney(m, emp);
+              emp.payments.push({
+                id: 'pay_legacy_' + emp.id,
+                fromDay: 1,
+                toDay: m.daysInMonth || 31,
+                amount: Math.max(0, mny.netPay),
+                paidAt: emp.paidAt || null,
+                empSig: null,
+                legacy: true
+              });
+            }
+          }
         });
       });
       return parsed;
@@ -1473,6 +1504,51 @@
       return Math.max(directAdv, linesTotal);
     }
 
+    // ---- Thanh toán nhiều đợt ----
+    function getPayments(emp) {
+      if (!Array.isArray(emp.payments)) emp.payments = [];
+      return emp.payments;
+    }
+
+    function computeEmployeeMoney(data, emp) {
+      const stats = getEmployeeStats(emp, data.daysInMonth);
+      const qty = emp.payType === 'hourly' ? stats.totalHours : stats.totalWorkDays;
+      const basePay = Math.round(qty * (Number(emp.rate) || 0));
+      const bonus = Number(emp.bonus) || 0;
+      const adv = getEmployeeAdvanceTotal(data, emp);
+      const prePaid = Number(emp.prePaid) || 0;
+      const netPay = basePay + bonus - adv - prePaid;
+      const paidSum = getPayments(emp).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      return { stats, qty, basePay, bonus, adv, prePaid, netPay, paidSum, remaining: netPay - paidSum };
+    }
+
+    function getPayState(data, emp) {
+      const n = getPayments(emp).length;
+      if (n === 0) return 'none';
+      return computeEmployeeMoney(data, emp).remaining <= 0 ? 'full' : 'partial';
+    }
+
+    function paidRangesText(emp) {
+      return getPayments(emp).map(p => (p.fromDay === p.toDay ? `${p.fromDay}` : `${p.fromDay}–${p.toDay}`)).join(', ');
+    }
+
+    function getRangeGross(emp, data, from, to) {
+      const stats = getEmployeeStats(emp, data.daysInMonth);
+      if (emp.payType === 'hourly' && stats.hasManual && from <= 1 && to >= data.daysInMonth) {
+        return Math.round(stats.totalHours * (Number(emp.rate) || 0));
+      }
+      let work = 0, hours = 0;
+      for (let d = from; d <= to; d++) {
+        const st = (emp.attendance && emp.attendance[d]) || '';
+        if (st === 'x') work += 1;
+        else if (st === 'x/2') work += 0.5;
+        const sh = emp.shifts && emp.shifts[d];
+        if (sh && Number(sh.hours) > 0) hours += Number(sh.hours);
+      }
+      const qty = emp.payType === 'hourly' ? hours : work;
+      return Math.round(qty * (Number(emp.rate) || 0));
+    }
+
     function showToast(msg, type = 'success') {
       const container = document.getElementById('toast-container');
       const el = document.createElement('div');
@@ -1587,6 +1663,7 @@
             <div class="flex items-center justify-between gap-1">
               <span>${emp.name}</span>
               ${emp.payType === 'hourly' ? '<span title="Tính lương theo giờ" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-semibold">Giờ</span>' : ''}
+              <button type="button" onclick="deleteEmployee('${emp.id}')" title="Xóa nhân viên đã nghỉ" class="no-print shrink-0 w-5 h-5 leading-none text-[11px] rounded text-slate-300 hover:bg-rose-100 hover:text-rose-600 transition">✕</button>
             </div>
           </td>
           <td class="sticky-col-3 bg-white group-hover:bg-slate-50 py-2 px-2.5 text-slate-500 border-r border-slate-200 whitespace-nowrap">${emp.role}</td>`;
@@ -1852,11 +1929,15 @@
         sumPrePaid += prePaid;
         sumNet += netPay;
 
-        const paidBadge = emp.paid
-          ? `<span title="Đã ký lúc ${emp.paidAt || ''}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold whitespace-nowrap">✓ Đã trả lương</span>`
+        const mny = computeEmployeeMoney(data, emp);
+        const pst = getPayments(emp).length === 0 ? 'none' : (mny.remaining <= 0 ? 'full' : 'partial');
+        const paidBadge = pst === 'full'
+          ? `<div class="flex flex-col items-center gap-0.5"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold whitespace-nowrap">✓ Đã trả đủ</span><span class="text-[10px] text-slate-500 whitespace-nowrap">Ngày ${paidRangesText(emp)}</span></div>`
+          : pst === 'partial'
+          ? `<div class="flex flex-col items-center gap-0.5"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold whitespace-nowrap">◐ Đã trả một phần</span><span class="text-[10px] text-slate-500 whitespace-nowrap">Ngày ${paidRangesText(emp)} • còn ${formatCurrency(mny.remaining)}</span></div>`
           : `<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-medium whitespace-nowrap">Chưa ký</span>`;
 
-        return `<tr class="${emp.paid ? 'bg-emerald-50/25 hover:bg-emerald-50/40' : 'hover:bg-slate-50'}">
+        return `<tr class="${pst === 'full' ? 'bg-emerald-50/25 hover:bg-emerald-50/40' : pst === 'partial' ? 'bg-amber-50/30 hover:bg-amber-50/50' : 'hover:bg-slate-50'}">
           <td class="py-2.5 px-2.5 text-center font-semibold text-slate-500">${idx + 1}</td>
           <td class="py-2.5 px-3 whitespace-nowrap">
             <div class="font-bold text-slate-800">${emp.name}</div>
@@ -1897,9 +1978,12 @@
           <td class="py-2.5 px-3 text-right font-extrabold text-emerald-700 bg-emerald-50/50 whitespace-nowrap">${formatCurrency(netPay)}</td>
           <td class="py-2.5 px-2.5 text-center">${paidBadge}</td>
           <td class="py-2.5 px-2.5 text-center no-print">
-            <button onclick="openPayslipModal('${emp.id}')" class="px-2.5 py-1.5 rounded-lg ${emp.paid ? 'bg-emerald-700 hover:bg-emerald-600' : 'bg-slate-900 hover:bg-slate-700'} text-white text-xs font-semibold transition whitespace-nowrap">
-              ${emp.paid ? 'Phiếu / Đã ký' : 'Xem phiếu'}
-            </button>
+            <div class="flex items-center justify-center gap-1">
+              <button onclick="openPayslipModal('${emp.id}')" class="px-2.5 py-1.5 rounded-lg ${pst === 'full' ? 'bg-emerald-700 hover:bg-emerald-600' : pst === 'partial' ? 'bg-amber-600 hover:bg-amber-500' : 'bg-slate-900 hover:bg-slate-700'} text-white text-xs font-semibold transition whitespace-nowrap">
+                ${pst === 'none' ? 'Xem phiếu / Ký' : 'Phiếu / Ký tiếp'}
+              </button>
+              <button onclick="deleteEmployee('${emp.id}')" title="Xóa nhân viên (đã nghỉ)" class="p-1.5 rounded-lg text-slate-400 hover:bg-rose-100 hover:text-rose-600 transition">✕</button>
+            </div>
           </td>
         </tr>`;
       }).join('');
@@ -2103,99 +2187,51 @@
       renderAll();
     }
 
+    let pendingDeleteEmpId = null;
+
+    function sameEmployee(a, b) {
+      return a.id === b.id || (a.name || '').trim().toLowerCase() === (b.name || '').trim().toLowerCase();
+    }
+
     function deleteEmployee(empId) {
       const data = getCurrentMonthData();
       const emp = data.employees.find(e => e.id === empId);
       if (!emp) return;
-      data.employees = data.employees.filter(e => e.id !== empId);
-      data.advances = data.advances.filter(a => a.empId !== empId);
-      saveState(`Đã xóa ${emp.name}`);
-      renderAll();
+      pendingDeleteEmpId = empId;
+
+      const otherMonths = Object.keys(appState.months).filter(k => k !== appState.currentKey &&
+        appState.months[k].employees.some(e => sameEmployee(e, emp)));
+      const nPay = getPayments(emp).length;
+
+      document.getElementById('del-emp-title').textContent = `Xóa nhân viên ${emp.name}?`;
+      let desc = `Dùng khi nhân viên đã nghỉ việc. Bảng chấm công và ứng đồ của ${emp.name} sẽ bị xóa khỏi phần được chọn.`;
+      if (nPay > 0) desc += ` Lưu ý: tháng này đã có ${nPay} đợt ký thanh toán lương, xóa là mất luôn lịch sử đó.`;
+      if (otherMonths.length > 0) desc += ` Nhân viên này còn có tên ở ${otherMonths.length} tháng khác.`;
+      document.getElementById('del-emp-desc').textContent = desc;
+      document.getElementById('del-emp-all-btn').classList.toggle('hidden', otherMonths.length === 0);
+
+      const el = document.getElementById('delete-emp-modal');
+      el.classList.remove('hidden');
+      el.classList.add('flex');
     }
 
-    function quickFillAdvance(note, amount) {
-      document.getElementById('adv-note').value = note;
-      document.getElementById('adv-amount').value = amount;
-    }
-
-    function handleAddAdvance(e) {
-      e.preventDefault();
+    function confirmDeleteEmployee(scope) {
       const data = getCurrentMonthData();
-      const empId = document.getElementById('adv-emp').value;
-      const day = Math.min(data.daysInMonth, Math.max(1, Number(document.getElementById('adv-day').value) || 1));
-      const amount = Math.max(0, Number(document.getElementById('adv-amount').value) || 0);
-      const note = document.getElementById('adv-note').value.trim();
-
-      data.advances.push({
-        id: 'adv_' + Date.now(),
-        empId,
-        day,
-        note,
-        amount
+      const ref = data.employees.find(e => e.id === pendingDeleteEmpId);
+      if (!ref) { closeModal('delete-emp-modal'); return; }
+      const keys = scope === 'all' ? Object.keys(appState.months) : [appState.currentKey];
+      keys.forEach(k => {
+        const m = appState.months[k];
+        const ids = m.employees.filter(e => sameEmployee(e, ref)).map(e => e.id);
+        if (ids.length === 0) return;
+        m.employees = m.employees.filter(e => !ids.includes(e.id));
+        m.advances = (m.advances || []).filter(a => !ids.includes(a.empId));
       });
-
-      const emp = data.employees.find(x => x.id === empId);
-      if (emp) {
-        const linesSum = data.advances.filter(a => a.empId === empId).reduce((s, a) => s + (Number(a.amount) || 0), 0);
-        emp.advance = linesSum;
-      }
-
-      saveState('Đã lưu khoản ứng đồ & tự động lưu');
-      document.getElementById('adv-note').value = '';
-      document.getElementById('adv-amount').value = '';
+      const name = ref.name;
+      pendingDeleteEmpId = null;
+      closeModal('delete-emp-modal');
+      saveState(scope === 'all' ? `Đã xóa ${name} khỏi tất cả các tháng` : `Đã xóa ${name} khỏi tháng này`);
       renderAll();
-    }
-
-    function updateAdvanceLineAmount(advId, val) {
-      const data = getCurrentMonthData();
-      const adv = data.advances.find(a => a.id === advId);
-      if (!adv) return;
-      adv.amount = Math.max(0, Number(val) || 0);
-      const emp = data.employees.find(e => e.id === adv.empId);
-      if (emp) {
-        emp.advance = data.advances.filter(a => a.empId === emp.id).reduce((s, a) => s + (Number(a.amount) || 0), 0);
-      }
-      saveState('Đã cập nhật & tự động lưu');
-      renderAll();
-    }
-
-    function deleteAdvanceLine(advId) {
-      const data = getCurrentMonthData();
-      const adv = data.advances.find(a => a.id === advId);
-      const empId = adv ? adv.empId : null;
-      data.advances = data.advances.filter(a => a.id !== advId);
-      if (empId) {
-        const emp = data.employees.find(e => e.id === empId);
-        if (emp) {
-          emp.advance = data.advances.filter(a => a.empId === empId).reduce((s, a) => s + (Number(a.amount) || 0), 0);
-        }
-      }
-      saveState('Đã xóa khoản ứng & tự động lưu');
-      renderAll();
-    }
-
-    function updateEmployeeDirectAdvance(empId, val) {
-      const data = getCurrentMonthData();
-      const emp = data.employees.find(e => e.id === empId);
-      if (!emp) return;
-      const newVal = Math.max(0, Number(val) || 0);
-      emp.advance = newVal;
-      const empLines = data.advances.filter(a => a.empId === empId);
-      if (empLines.length === 1) {
-        empLines[0].amount = newVal;
-      } else if (empLines.length === 0 && newVal > 0) {
-        data.advances.push({
-          id: 'adv_' + Date.now(),
-          empId,
-          day: data.daysInMonth,
-          note: `Ứng đồ quán tháng ${data.month}`,
-          amount: newVal
-        });
-      }
-      saveState(`Đã cập nhật ứng đồ cho ${emp.name} & lưu`);
-      updateKPIs();
-      renderAdvancesTab();
-      renderPayrollTab();
     }
 
     function updateEmployeeField(empId, field, value) {
@@ -2220,21 +2256,182 @@
     // =========================================================================
     // 5B. PAYSLIP E-SIGNATURE ("ĐÃ TRẢ LƯƠNG")
     // =========================================================================
-    function toggleMarkPaid(empId) {
+    let payTouched = false;
+    let sigStrokes = [];
+    let sigDrawing = false;
+
+    function sigToPath(strokes) {
+      return strokes.filter(st => st.length > 0).map(st => {
+        if (st.length === 1) return `M${st[0][0]} ${st[0][1]}l0.2 0.2`;
+        return 'M' + st[0].join(' ') + 'L' + st.slice(1).map(pt => pt.join(' ')).join(' ');
+      }).join('');
+    }
+
+    function renderSigSvg(path, cls) {
+      if (!path) return '';
+      return `<svg viewBox="0 0 300 120" class="${cls || 'h-14 w-auto'}" xmlns="http://www.w3.org/2000/svg"><path d="${path}" fill="none" stroke="#0f172a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    }
+
+    function initSigPad() {
+      const c = document.getElementById('sig-canvas');
+      if (!c) return;
+      sigStrokes = [];
+      sigDrawing = false;
+      const ctx = c.getContext('2d');
+      ctx.setTransform(2, 0, 0, 2, 0, 0);
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#0f172a';
+      ctx.fillStyle = '#0f172a';
+
+      const pos = e => {
+        const r = c.getBoundingClientRect();
+        return [
+          Math.round(((e.clientX - r.left) * 300 / r.width) * 10) / 10,
+          Math.round(((e.clientY - r.top) * 120 / r.height) * 10) / 10
+        ];
+      };
+      const hideHint = () => {
+        const h = document.getElementById('sig-hint');
+        if (h) h.classList.toggle('hidden', sigStrokes.length > 0);
+      };
+
+      c.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        try { c.setPointerCapture(e.pointerId); } catch (err) {}
+        sigDrawing = true;
+        const pt = pos(e);
+        sigStrokes.push([pt]);
+        ctx.beginPath();
+        ctx.arc(pt[0], pt[1], 1.2, 0, Math.PI * 2);
+        ctx.fill();
+        hideHint();
+      });
+      c.addEventListener('pointermove', e => {
+        if (!sigDrawing) return;
+        e.preventDefault();
+        const stroke = sigStrokes[sigStrokes.length - 1];
+        const last = stroke[stroke.length - 1];
+        const pt = pos(e);
+        if (Math.hypot(pt[0] - last[0], pt[1] - last[1]) < 1.5) return;
+        ctx.beginPath();
+        ctx.moveTo(last[0], last[1]);
+        ctx.lineTo(pt[0], pt[1]);
+        ctx.stroke();
+        stroke.push(pt);
+      });
+      const stop = () => { sigDrawing = false; };
+      c.addEventListener('pointerup', stop);
+      c.addEventListener('pointercancel', stop);
+      c.addEventListener('pointerleave', stop);
+    }
+
+    function clearSigPad() {
+      const c = document.getElementById('sig-canvas');
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.restore();
+      sigStrokes = [];
+      const h = document.getElementById('sig-hint');
+      if (h) h.classList.remove('hidden');
+    }
+
+    function suggestPayAmount(data, emp, from, to) {
+      const remaining = Math.max(0, computeEmployeeMoney(data, emp).remaining);
+      if (to >= data.daysInMonth) return remaining;
+      return Math.min(remaining, getRangeGross(emp, data, from, to));
+    }
+
+    function readPayForm(data) {
+      const from = Math.round(Number(document.getElementById('pay-from').value));
+      const to = Math.round(Number(document.getElementById('pay-to').value));
+      const amount = Math.round(Number(document.getElementById('pay-amount').value) || 0);
+      return { from, to, amount, valid: from >= 1 && to <= data.daysInMonth && from <= to };
+    }
+
+    function onPayRangeChange(empId) {
       const data = getCurrentMonthData();
       const emp = data.employees.find(e => e.id === empId);
       if (!emp) return;
+      const f = readPayForm(data);
+      if (!payTouched && f.valid) {
+        document.getElementById('pay-amount').value = suggestPayAmount(data, emp, f.from, f.to);
+      }
+      refreshPayHint(empId);
+    }
 
-      if (!emp.paid) {
-        emp.paid = true;
-        emp.paidAt = formatSignedTimestamp(new Date());
-        saveState(`Đã ký xác nhận Đã Trả Lương cho ${emp.name}`);
+    function onPayAmountInput(empId) {
+      payTouched = true;
+      refreshPayHint(empId);
+    }
+
+    function refreshPayHint(empId) {
+      const data = getCurrentMonthData();
+      const emp = data.employees.find(e => e.id === empId);
+      const hint = document.getElementById('pay-hint');
+      if (!emp || !hint) return;
+      const f = readPayForm(data);
+      const m = computeEmployeeMoney(data, emp);
+      const after = m.remaining - f.amount;
+      let html = `Còn phải trả: <b class="text-slate-800">${formatCurrency(Math.max(0, m.remaining))}</b> • Sau đợt này còn: <b class="${after <= 0 ? 'text-emerald-700' : 'text-amber-700'}">${formatCurrency(Math.max(0, after))}</b>`;
+      if (!f.valid) {
+        html += `<div class="text-rose-600 font-semibold mt-0.5">Khoảng ngày chưa hợp lệ (1 – ${data.daysInMonth}).</div>`;
       } else {
-        emp.paid = false;
-        emp.paidAt = null;
-        saveState(`Đã hủy xác nhận trả lương của ${emp.name}`);
+        const overlap = getPayments(emp).filter(p => !(f.to < p.fromDay || f.from > p.toDay));
+        if (overlap.length) html += `<div class="text-amber-700 mt-0.5">Lưu ý: có ngày trùng với đợt đã ký (${overlap.map(p => p.fromDay + '–' + p.toDay).join(', ')}).</div>`;
+      }
+      if (f.valid && f.amount > 0 && after <= 0) {
+        html += `<div class="text-emerald-700 font-semibold mt-0.5">Đợt này trả đủ lương → nhân viên cần ký tay bên dưới.</div>`;
+      }
+      hint.innerHTML = html;
+    }
+
+    function submitPayment(empId) {
+      const data = getCurrentMonthData();
+      const emp = data.employees.find(e => e.id === empId);
+      if (!emp) return;
+      const f = readPayForm(data);
+      if (!f.valid) { showToast('Khoảng ngày chưa hợp lệ', 'warn'); return; }
+      if (f.amount <= 0) { showToast('Nhập số tiền trả lớn hơn 0', 'warn'); return; }
+
+      const m = computeEmployeeMoney(data, emp);
+      const after = m.remaining - f.amount;
+      const sig = sigToPath(sigStrokes);
+      if (after <= 0 && !sig) {
+        showToast('Nhân viên nhận đủ lương cần ký tay vào ô chữ ký', 'warn');
+        return;
       }
 
+      const stamp = formatSignedTimestamp(new Date());
+      getPayments(emp).push({
+        id: 'pay_' + Date.now(),
+        fromDay: f.from,
+        toDay: f.to,
+        amount: f.amount,
+        paidAt: stamp,
+        empSig: sig || null
+      });
+      emp.paid = after <= 0;
+      emp.paidAt = stamp;
+      saveState(`Đã ký trả lương ngày ${f.from}–${f.to} cho ${emp.name}`);
+      renderAll();
+      openPayslipModal(empId);
+    }
+
+    function removePayment(empId, payId) {
+      const data = getCurrentMonthData();
+      const emp = data.employees.find(e => e.id === empId);
+      if (!emp) return;
+      if (!confirm('Hủy đợt thanh toán đã ký này? Chữ ký của đợt này sẽ bị xóa.')) return;
+      emp.payments = getPayments(emp).filter(p => p.id !== payId);
+      const m = computeEmployeeMoney(data, emp);
+      emp.paid = emp.payments.length > 0 && m.remaining <= 0;
+      if (!emp.paid) emp.paidAt = null;
+      saveState(`Đã hủy một đợt thanh toán của ${emp.name}`);
       renderAll();
       openPayslipModal(empId);
     }
@@ -2245,13 +2442,13 @@
       if (!emp) return;
 
       activePayslipEmpId = empId;
-      const stats = getEmployeeStats(emp, data.daysInMonth);
-      const qty = emp.payType === 'hourly' ? stats.totalHours : stats.totalWorkDays;
+      payTouched = false;
+      const m = computeEmployeeMoney(data, emp);
+      const { stats, qty, basePay, adv: totalAdv, netPay, paidSum, remaining } = m;
       const unitLabel = emp.payType === 'hourly' ? 'giờ' : 'ngày công';
-      const basePay = Math.round(qty * emp.rate);
       const empAdvances = data.advances.filter(a => a.empId === emp.id);
-      const totalAdv = getEmployeeAdvanceTotal(data, emp);
-      const netPay = basePay + (emp.bonus || 0) - totalAdv - (emp.prePaid || 0);
+      const payments = getPayments(emp);
+      const state = getPayState(data, emp);
 
       const advListHtml = empAdvances.length > 0
         ? empAdvances.map(a => `<li class="flex justify-between text-xs py-1 border-b border-dashed border-slate-200">
@@ -2262,40 +2459,85 @@
           ? `<li class="flex justify-between text-xs py-1 border-b border-dashed border-slate-200"><span>Ứng đồ quán tháng ${data.month}</span><span class="font-semibold text-rose-600">${formatCurrency(totalAdv)}</span></li>`
           : '<li class="text-xs text-slate-400 italic">Không có khoản ứng đồ trong tháng</li>');
 
-      const signatureBlockHtml = emp.paid
-        ? `<div class="rounded-2xl border-2 border-emerald-500/70 bg-gradient-to-br from-emerald-50/80 via-white to-teal-50/60 p-3.5 relative overflow-hidden">
-            <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div class="relative flex-1 min-w-[190px] flex flex-col items-center justify-center py-1">
-                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 self-start">Chữ ký điện tử người duyệt / chủ quán</span>
-                <img src="${ownerSignatureDataUrl}" alt="Chữ ký điện tử ${OWNER_NAME}" class="esign-img h-20 sm:h-24 w-auto max-w-full object-contain my-0.5 select-none" />
-                <div class="border-2 border-emerald-600/80 text-emerald-700 bg-white/85 rounded-lg px-2.5 py-1 text-center shadow-2xs -mt-2 rotate-[-2deg]">
-                  <div class="text-[11px] font-extrabold tracking-wide leading-none">ĐÃ TRẢ LƯƠNG</div>
-                  <div class="text-[9px] font-semibold text-emerald-800 mt-0.5 leading-none">Đã ký • ${emp.paidAt || formatSignedTimestamp()}</div>
+      const paymentsHtml = payments.length === 0
+        ? `<div class="rounded-2xl border border-dashed border-slate-300 bg-slate-50/80 p-3 text-xs text-slate-500">
+             <p class="font-bold text-slate-700">Chưa có đợt thanh toán nào được ký</p>
+             <p class="text-[11px] mt-0.5">Chọn khoảng ngày, nhập số tiền rồi ký ở khung bên dưới. Có thể ký nhiều đợt (ví dụ ngày 1–10, sau đó 11–30).</p>
+           </div>`
+        : payments.map((p, i) => `
+            <div class="rounded-2xl border-2 border-emerald-400/70 bg-gradient-to-br from-emerald-50/80 via-white to-teal-50/50 p-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-xs font-extrabold text-emerald-800">Đợt ${i + 1} • Ngày ${p.fromDay === p.toDay ? p.fromDay : p.fromDay + '–' + p.toDay}</div>
+                  <div class="text-[11px] text-slate-500">Đã ký • ${p.paidAt || ''}${p.legacy ? ' (dữ liệu cũ)' : ''}</div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="font-extrabold text-emerald-700">${formatCurrency(p.amount)}</div>
+                  <button onclick="removePayment('${emp.id}', '${p.id}')" class="no-print text-[10px] text-slate-400 hover:text-rose-600 underline">Hủy đợt này</button>
                 </div>
               </div>
-              <div class="w-full sm:w-44 bg-white/90 rounded-xl border border-emerald-200 p-2.5 text-xs space-y-1">
-                <div class="text-[10px] uppercase font-bold text-slate-400">Xác nhận chi trả</div>
-                <div class="font-bold text-slate-900">${OWNER_NAME}</div>
-                <div class="text-[11px] text-slate-500">${OWNER_TITLE}</div>
-                <div class="pt-1 border-t border-slate-100">
-                  <span class="text-[10px] text-slate-500 block">Trạng thái:</span>
-                  <span class="font-extrabold text-emerald-700 text-xs">✓ ĐÃ TRẢ LƯƠNG</span>
+              <div class="grid grid-cols-2 gap-2 mt-2">
+                <div class="rounded-xl bg-white/80 border border-emerald-100 p-2 flex flex-col items-center">
+                  <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 self-start">Chủ quán xác nhận</span>
+                  <img src="${ownerSignatureDataUrl}" alt="Chữ ký ${OWNER_NAME}" class="esign-img h-12 w-auto max-w-full object-contain select-none" />
+                  <span class="text-[10px] font-semibold text-slate-700">${OWNER_NAME}</span>
                 </div>
+                <div class="rounded-xl bg-white/80 border border-emerald-100 p-2 flex flex-col items-center">
+                  <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 self-start">Người nhận ký</span>
+                  ${p.empSig ? renderSigSvg(p.empSig, 'h-12 w-auto max-w-full') : '<span class="h-12 flex items-center text-[10px] italic text-slate-400">(chưa ký tay)</span>'}
+                  <span class="text-[10px] font-semibold text-slate-700">${emp.name}</span>
+                </div>
+              </div>
+            </div>`).join('');
+
+      const lastPaid = payments.reduce((mx, p) => Math.max(mx, Number(p.toDay) || 0), 0);
+      const defFrom = Math.min(lastPaid + 1, data.daysInMonth);
+      const defTo = data.daysInMonth;
+      const defAmount = suggestPayAmount(data, emp, defFrom, defTo);
+      const showForm = remaining > 0 || payments.length === 0;
+
+      const formHtml = showForm
+        ? `<div class="no-print rounded-2xl border border-slate-300 bg-white p-3.5 space-y-3">
+            <p class="text-xs font-extrabold text-slate-800">✍️ Ký thanh toán lương đợt mới</p>
+            <div class="grid grid-cols-3 gap-2">
+              <label class="text-[11px] text-slate-500">Từ ngày
+                <input id="pay-from" type="number" min="1" max="${data.daysInMonth}" value="${defFrom}" oninput="onPayRangeChange('${emp.id}')" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+              </label>
+              <label class="text-[11px] text-slate-500">Đến ngày
+                <input id="pay-to" type="number" min="1" max="${data.daysInMonth}" value="${defTo}" oninput="onPayRangeChange('${emp.id}')" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+              </label>
+              <label class="text-[11px] text-slate-500">Số tiền trả (đ)
+                <input id="pay-amount" type="number" min="0" step="1000" value="${defAmount}" oninput="onPayAmountInput('${emp.id}')" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-sm font-bold text-emerald-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+              </label>
+            </div>
+            <div id="pay-hint" class="text-[11px] text-slate-500"></div>
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[11px] font-bold text-slate-600">Nhân viên ký tay khi nhận lương</span>
+                <button type="button" onclick="clearSigPad()" class="text-[11px] text-slate-500 hover:text-rose-600 underline">Xóa, ký lại</button>
+              </div>
+              <div class="relative border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 overflow-hidden">
+                <canvas id="sig-canvas" width="600" height="240" style="width:100%;aspect-ratio:5/2;touch-action:none;display:block;cursor:crosshair"></canvas>
+                <div id="sig-hint" class="absolute inset-0 flex items-center justify-center text-sm text-slate-300 font-semibold pointer-events-none select-none">Ký tên vào đây</div>
               </div>
             </div>
+            <button onclick="submitPayment('${emp.id}')" class="w-full px-4 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm">✍️ Xác nhận đã trả & ký</button>
           </div>`
-        : `<div class="rounded-2xl border border-dashed border-slate-300 bg-slate-50/80 p-3.5 flex items-center justify-between gap-3">
-            <div class="text-xs text-slate-500">
-              <p class="font-bold text-slate-700">Chưa ký xác nhận chi trả lương</p>
-              <p class="text-[11px] mt-0.5">Bấm nút <strong>Ký "Đã Trả Lương"</strong> bên dưới để đóng mộc chữ ký điện tử của <strong>${OWNER_NAME}</strong> lên phiếu.</p>
-            </div>
-            <span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-bold shrink-0">Chờ ký</span>
+        : `<div class="no-print rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-800">
+            <b>Đã trả đủ lương tháng này.</b> Nếu sau đó chấm thêm công hoặc đổi số liệu, phần "Còn phải trả" sẽ tự tăng lên và ô ký đợt mới sẽ hiện lại ở đây.
           </div>`;
+
+      const statusBadge = state === 'full'
+        ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">✓ ĐÃ TRẢ ĐỦ</span>'
+        : state === 'partial'
+        ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">◐ TRẢ MỘT PHẦN</span>'
+        : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-bold">CHƯA KÝ</span>';
 
       document.getElementById('payslip-content').innerHTML = `
         <div class="text-center border-b border-slate-200 pb-3">
           <p class="text-xs uppercase tracking-widest text-slate-400 font-bold">Phiếu Thanh Toán Lương</p>
           <h3 class="text-lg font-extrabold text-slate-900 mt-0.5">Tháng ${String(data.month).padStart(2, '0')}/${data.year}</h3>
+          <div class="mt-1">${statusBadge}</div>
         </div>
         <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
           <div><span class="text-slate-500">Họ tên:</span> <strong class="text-slate-900">${emp.name}</strong></div>
@@ -2324,22 +2566,28 @@
             <span class="font-bold text-emerald-950">THỰC LĨNH CUỐI KỲ:</span>
             <span class="text-xl font-extrabold text-emerald-700">${formatCurrency(netPay)}</span>
           </div>
+          <div class="flex justify-between text-emerald-700">
+            <span>Đã trả qua các đợt ký:</span>
+            <span class="font-bold">-${formatCurrency(paidSum)}</span>
+          </div>
+          <div class="flex justify-between items-center bg-slate-900 text-white p-3 rounded-xl">
+            <span class="font-bold">CÒN PHẢI TRẢ:</span>
+            <span class="text-lg font-extrabold">${formatCurrency(Math.max(0, remaining))}</span>
+          </div>
         </div>
         <div>
           <p class="text-xs font-bold text-slate-700 mb-1">Chi tiết ứng đồ của quán:</p>
           <ul class="space-y-0.5">${advListHtml}</ul>
         </div>
-        ${signatureBlockHtml}
+        <div class="space-y-2">
+          <p class="text-xs font-bold text-slate-700">Các đợt đã thanh toán & ký xác nhận:</p>
+          ${paymentsHtml}
+        </div>
+        ${formHtml}
       `;
 
       document.getElementById('payslip-actions').innerHTML = `
-        <button onclick="toggleMarkPaid('${emp.id}')" class="px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-1.5 ${
-          emp.paid
-            ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300'
-            : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm'
-        }">
-          <span>${emp.paid ? '↺ Bỏ xác nhận Đã Trả Lương' : '✍️ Ký "Đã Trả Lương"'}</span>
-        </button>
+        <span class="text-[11px] text-slate-400">Có thể ký nhiều đợt cho cùng một tháng</span>
         <div class="flex items-center gap-2">
           <button onclick="closeModal('payslip-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Đóng</button>
           <button onclick="printPayslip()" class="px-4 py-2 rounded-xl text-sm font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-1.5">
@@ -2351,6 +2599,10 @@
       const modal = document.getElementById('payslip-modal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
+      if (showForm) {
+        initSigPad();
+        refreshPayHint(empId);
+      }
     }
 
     function printPayslip() {
@@ -2633,7 +2885,7 @@
           empAdv,
           emp.prePaid || 0,
           netPay,
-          emp.paid ? `"Đã trả lương (${emp.paidAt || ''})"` : '"Chưa ký"'
+          (() => { const ps = getPayState(data, emp); return ps === 'full' ? `"Đã trả đủ (ngày ${paidRangesText(emp)})"` : ps === 'partial' ? `"Trả một phần (ngày ${paidRangesText(emp)})"` : '"Chưa ký"'; })()
         );
         lines.push(row.join(','));
       });

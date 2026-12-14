@@ -2187,6 +2187,92 @@
       renderAll();
     }
 
+    function quickFillAdvance(note, amount) {
+      document.getElementById('adv-note').value = note;
+      document.getElementById('adv-amount').value = amount;
+    }
+
+    function handleAddAdvance(e) {
+      e.preventDefault();
+      const data = getCurrentMonthData();
+      const empId = document.getElementById('adv-emp').value;
+      if (!empId || !data.employees.some(x => x.id === empId)) { showToast('Chọn nhân viên cần ghi ứng', 'warn'); return; }
+      const day = Math.min(data.daysInMonth, Math.max(1, Number(document.getElementById('adv-day').value) || 1));
+      const amount = Math.max(0, Number(document.getElementById('adv-amount').value) || 0);
+      const note = document.getElementById('adv-note').value.trim();
+
+      data.advances.push({
+        id: 'adv_' + Date.now(),
+        empId,
+        day,
+        note,
+        amount
+      });
+
+      const emp = data.employees.find(x => x.id === empId);
+      if (emp) {
+        const linesSum = data.advances.filter(a => a.empId === empId).reduce((s, a) => s + (Number(a.amount) || 0), 0);
+        emp.advance = linesSum;
+      }
+
+      saveState('Đã lưu khoản ứng đồ & tự động lưu');
+      document.getElementById('adv-note').value = '';
+      document.getElementById('adv-amount').value = '';
+      renderAll();
+    }
+
+    function updateAdvanceLineAmount(advId, val) {
+      const data = getCurrentMonthData();
+      const adv = data.advances.find(a => a.id === advId);
+      if (!adv) return;
+      adv.amount = Math.max(0, Number(val) || 0);
+      const emp = data.employees.find(e => e.id === adv.empId);
+      if (emp) {
+        emp.advance = data.advances.filter(a => a.empId === emp.id).reduce((s, a) => s + (Number(a.amount) || 0), 0);
+      }
+      saveState('Đã cập nhật & tự động lưu');
+      renderAll();
+    }
+
+    function deleteAdvanceLine(advId) {
+      const data = getCurrentMonthData();
+      const adv = data.advances.find(a => a.id === advId);
+      const empId = adv ? adv.empId : null;
+      data.advances = data.advances.filter(a => a.id !== advId);
+      if (empId) {
+        const emp = data.employees.find(e => e.id === empId);
+        if (emp) {
+          emp.advance = data.advances.filter(a => a.empId === empId).reduce((s, a) => s + (Number(a.amount) || 0), 0);
+        }
+      }
+      saveState('Đã xóa khoản ứng & tự động lưu');
+      renderAll();
+    }
+
+    function updateEmployeeDirectAdvance(empId, val) {
+      const data = getCurrentMonthData();
+      const emp = data.employees.find(e => e.id === empId);
+      if (!emp) return;
+      const newVal = Math.max(0, Number(val) || 0);
+      emp.advance = newVal;
+      const empLines = data.advances.filter(a => a.empId === empId);
+      if (empLines.length === 1) {
+        empLines[0].amount = newVal;
+      } else if (empLines.length === 0 && newVal > 0) {
+        data.advances.push({
+          id: 'adv_' + Date.now(),
+          empId,
+          day: data.daysInMonth,
+          note: `Ứng đồ quán tháng ${data.month}`,
+          amount: newVal
+        });
+      }
+      saveState(`Đã cập nhật ứng đồ cho ${emp.name} & lưu`);
+      updateKPIs();
+      renderAdvancesTab();
+      renderPayrollTab();
+    }
+
     let pendingDeleteEmpId = null;
 
     function sameEmployee(a, b) {
